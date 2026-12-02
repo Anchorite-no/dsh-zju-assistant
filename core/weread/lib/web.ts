@@ -1,4 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises'
+import { decodeHTML } from 'entities'
 import { SkillError, visionConfig } from './config.ts'
 import { getBrowser } from './browser/runtime.ts'
 import type { Article } from './sources.ts'
@@ -72,12 +73,8 @@ export async function webAccounts(name: string) {
   return mine.length || !name ? mine : publishers(await request('/api/store/search', { keyword: name }))
 }
 
-const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
-/** 接口里的标题和摘要带 HTML 实体。 */
-const decodeEntities = (text: unknown) => String(text ?? '').replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(amp|lt|gt|quot|apos|nbsp));/gi, (all, hex, decimal, named) => {
-  const code = hex ? parseInt(hex, 16) : Number(decimal)
-  return named ? entities[named.toLowerCase()] : code <= 0x10ffff ? String.fromCodePoint(code) : all
-})
+/** 接口里的标题和摘要带 HTML 实体（&ldquo;、&hellip;、&mdash; 这类具名实体也有），按 HTML 的规则全部解开。 */
+const decodeEntities = (text: unknown) => decodeHTML(String(text ?? ''))
 // 微信读书的时间戳是秒；统一输出北京时间。
 const beijing = (seconds: unknown) => Number(seconds) > 0 ? new Date(Number(seconds) * 1000 + 8 * 3600000).toISOString().replace('.000Z', '+08:00') : null
 

@@ -42,6 +42,14 @@ test('a captcha in the middle of paging is solved once and only the challenged p
   assert.deepEqual(articles[0], { id: `${bookId}_token~4`, title: '文章 & 4', url: `https://weread.qq.com/web/mp/content?reviewId=${bookId}_token~4`, publishedAt: '2026-10-10T08:04:00+08:00', summary: '' })
 })
 
+test('titles and summaries decode every HTML entity, not just the XML ones', async t => {
+  fake(t, () => ({ reviews: [{ subReviews: [{ review: { reviewId: `${bookId}_token~9`, content: '摘要&mdash;&#x4e2d;&nbsp;&amp;lt;',
+    mpInfo: { title: '&ldquo;通知&rdquo;&hellip;&amp;&#65;', originalId: 'token~9', time: 1791590400 } } }] }] }))
+  const [article] = await webArticles(bookId, 1)
+  assert.equal(article?.title, '“通知”…&A')
+  assert.equal(article?.summary, '摘要—中 &lt;')
+})
+
 test('paging stops at the limit, at the requested article, or when a page brings nothing new', async t => {
   const calls = fake(t, call => ({ reviews: call.query.offset === '0' ? [{ subReviews: [review(2), review(1)] }] : [] }))
   assert.equal((await webArticles(bookId, 1)).length, 1)

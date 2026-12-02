@@ -1,0 +1,365 @@
+name: Release to npm
+run-name: 发版 ${{ inputs.version }}（${{ inputs.dry_run && '演练' || '正式' }}）
+
+# 只能手动运行：本机在 DeepSeek Harness 里全量实测通过、Release 草稿写好以后，在 Actions 页点 Run workflow。
+# 从 main 运行时 main 的最新提交必须就是测过的那个；main 已经往前走了，就给测过的提交打 plugin-vX.Y.Z 推上去，从这个 tag 运行。
+# 发包走 npm 可信发布（GitHub Actions OIDC），仓库和 Secrets 里都不存 npm 令牌。
+# npmjs.com 上两个包的 Trusted Publisher 填：仓库 Anchorite-no/dsh-zju-assistant，工作流文件 release.yml，环境 npm。
+# 改这个文件名或环境名，npm 上的配置要删掉重建。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 要发的版本号 X.Y.Z（package.json、锁文件和两个包里都得是这个）
+        required: true
+        type: string
+      commit:
+        description: 本机实测过的提交 SHA（至少 7 位，必须已经在 main 上，并且就是上面选的分支或 tag 指向的提交）
+        required: true
+        type: string
+      dry_run:
+        description: 只演练：跑到 npm publish --dry-run，检查 OIDC 能不能换到令牌；不发包、不打 tag、不动 Release
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release-npm
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NODE_VERSION: 24.19.0
+
+jobs:
+  preflight:
+    name: 核对版本、提交和发布状态
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # 只为看得到 Release 草稿（草稿只对有推送权限的令牌可见）。这个任务不装依赖、不跑仓库里的代码。
+      contents: write
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        name: 核对
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "版本号要写成 X.Y.Z（不支持预发布版本）：$VERSION"
+          tag="plugin-v$VERSION"
+          [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" || "$GITHUB_REF" == "refs/tags/$tag" ]] || fail "只能从 $DEFAULT_BRANCH 或 tag $tag 运行，这次选的是 $GITHUB_REF。"
+          [[ "$COMMIT" =~ ^[0-9a-f]{7,40}$ ]] || fail "提交要写成 7 到 40 位小写十六进制的 SHA：$COMMIT"
+          sha=$(git rev-parse --verify --quiet "$COMMIT^{commit}") || fail "仓库里找不到提交 $COMMIT，或者这个短 SHA 对得上不止一个提交。"
+          # npm 的来源证明（provenance）记的是运行时的提交 GITHUB_SHA，所以测过的提交必须就是这次运行的提交。
+          [[ "$sha" == "$GITHUB_SHA" ]] || fail "这次选的 $GITHUB_REF 指向 $GITHUB_SHA，不是测过的 $sha。main 已经往前走了的话，在本机给测过的提交打 tag 并推上去（git tag $tag $sha，git push origin $tag），Run workflow 时选这个 tag。"
+          git merge-base --is-ancestor "$sha" "origin/$DEFAULT_BRANCH" || fail "提交 $sha 不在 $DEFAULT_BRANCH 上，先合进去再发。"
+          git cat-file -e "$sha:scripts/release-pack.mjs" 2>/dev/null || fail "提交 $sha 里还没有 scripts/release-pack.mjs，不能用这个工作流发。"
+
+          # 四个 package.json、锁文件、组合包对实现包的依赖都要是这次的版本；打包时 release-pack.mjs 还会再核一遍。
+          check_version() {
+            local got
+            got=$(git show "$sha:$1" | jq -r "$2")
+            [[ "$got" == "$VERSION" ]] || fail "$sha 的 $1 里 $2 是 $got，不是 $VERSION。"
+          }
+          check_version package.json .version
+          check_version package-lock.json .version
+          check_version package-lock.json '.packages[""].version'
+          check_version plugin/package.json .version
+          check_version plugin/bundle/package.json .version
+          check_version plugin/bundle/package.json '.dependencies["dsh-zju-campus"]'
+
+          # npm 上的现状。上一次运行发了实现包、没发完组合包时，这一次接着发；发过的包在发包那一步比 integrity。
+          registry() { curl -fsS --max-time 30 --retry 3 -H 'Accept: application/vnd.npm.install-v1+json' "https://registry.npmjs.org/$1"; }
+          declare -A have latest
+          for name in dsh-zju-campus dsh-zju-assistant; do
+            doc=$(registry "$name") || fail "读不到 npm 上 $name 的版本信息。"
+            have[$name]=$(jq -r --arg v "$VERSION" '.versions[$v].dist.integrity // ""' <<<"$doc")
+            latest[$name]=$(jq -r '."dist-tags".latest // ""' <<<"$doc")
+            if [[ -z "${have[$name]}" && -n "${latest[$name]}" ]]; then
+              newest=$(printf '%s\n' "${latest[$name]}" "$VERSION" | sort -V | tail -n1)
+              [[ "$newest" == "$VERSION" ]] || fail "npm 上 $name 的 latest 已经是 ${latest[$name]}，比 $VERSION 新。"
+            fi
+          done
+          [[ -n "${have[dsh-zju-assistant]}" && -z "${have[dsh-zju-campus]}" ]] && fail "npm 上有组合包 $VERSION 却没有实现包 $VERSION，先查清楚。"
+          if [[ "$DRY_RUN" == true && ( -n "${have[dsh-zju-campus]}" || -n "${have[dsh-zju-assistant]}" ) ]]; then
+            fail "npm 上已经有 $VERSION 了。演练要用还没发过的版本号，npm publish --dry-run 也会拒绝已有的版本。"
+          fi
+
+          # tag 和 Release 草稿。正式发版要先在本机建好草稿（标题和说明照 dev/qa-X.Y.Z/release.md），这里发完包再附上文件、把它公开。
+          if tagged=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}"); then
+            [[ "$tagged" == "$sha" ]] || fail "tag $tag 已经指向 $tagged，不是 $sha。"
+          fi
+          releases=$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | {draft, name, body: (.body // \"\")}" | jq -s .)
+          count=$(jq length <<<"$releases")
+          draft_note="没有 $tag 的 Release"
+          if [[ "$count" -gt 1 ]]; then
+            fail "$tag 有 $count 个 Release（含草稿），只留一个再运行。"
+          elif [[ "$count" -eq 1 ]]; then
+            if [[ $(jq -r '.[0].draft' <<<"$releases") == true ]]; then
+              [[ -n $(jq -r '.[0].name // ""' <<<"$releases") && -n $(jq -r '.[0].body' <<<"$releases") ]] || fail "$tag 的 Release 草稿还没有标题或说明。"
+              draft_note="草稿「$(jq -r '.[0].name' <<<"$releases")」"
+            elif [[ "$DRY_RUN" != true ]]; then
+              [[ -n "${have[dsh-zju-campus]}" && -n "${have[dsh-zju-assistant]}" ]] && fail "$VERSION 已经发完：npm 上两个包都在，$tag 的 Release 也公开了。"
+              fail "$tag 的 Release 已经公开，npm 上却没发全，先查清楚再发。"
+            else
+              draft_note="已公开的 Release"
+            fi
+          fi
+          if [[ "$DRY_RUN" != true && "$count" -eq 0 ]]; then
+            fail "没有 $tag 的 Release 草稿。先在本机建好再运行：gh release create $tag --draft --title \"ZJU All-in-One Assistant $VERSION\" --notes-file dev/qa-$VERSION/release.md"
+          fi
+
+          {
+            echo "sha=$sha"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "## 发版 $VERSION（$([[ "$DRY_RUN" == true ]] && echo 演练 || echo 正式)）"
+            echo
+            echo "- 提交：\`$(git log -1 --format='%H %s' "$sha")\`"
+            for name in dsh-zju-campus dsh-zju-assistant; do
+              echo "- \`$name\`：npm 上的 latest 是 ${latest[$name]:-无}，$([[ -n "${have[$name]}" ]] && echo "$VERSION 已经发过（发包时比 integrity，一致就跳过）" || echo "$VERSION 还没发")"
+            done
+            echo "- tag \`$tag\`：$([[ -n "${tagged:-}" ]] && echo "已在这个提交上" || echo "还没有，发完包再打")"
+            echo "- Release：$draft_note"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  security:
+    name: 凭据与发布范围检查
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install verified Gitleaks
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/gitleaks-bin"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
+          echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
+      - name: node scripts/check-security.mjs
+        run: node scripts/check-security.mjs
+
+  build:
+    name: 安装、verify、打包
+    needs: preflight
+    # 和本机实测同一个系统：Windows 专用的测试（微信读取器、Electron 浏览器适配器、学习页安装）都会跑到。
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+      SHA: ${{ needs.preflight.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      # 发版构建不用缓存，免得吃到被污染的缓存。
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: npm ci
+        run: |
+          node --version
+          npm --version
+          npm ci --no-audit --no-fund
+      - name: npm run verify
+        env:
+          # 系统钥匙串跨进程这一项本机默认跳过；CI 上是一次性的虚拟机，打开它多跑一项。
+          CAMPUS_TEST_OS_KEYRING: '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          npm run verify 2>&1 | tee "$RUNNER_TEMP/release/verify.log"
+      - name: npm pack --dry-run 清单和打包
+        run: |
+          node scripts/release-pack.mjs --version "$VERSION" --commit "$SHA" --out "$RUNNER_TEMP/release" --verify-log "$RUNNER_TEMP/release/verify.log"
+          cat "$RUNNER_TEMP/release/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ inputs.version }}
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: 发到 npm
+    needs: [preflight, security, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # 环境 npm 只允许 main 和 plugin-v* 这两种来源，可以设成要本人批准：先看上一步摘要里的清单，再批准发包。
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/dsh-zju-assistant/v/${{ inputs.version }}
+    permissions:
+      # 只给发包这一个任务换 OIDC 令牌；它不检出仓库、不装依赖，只发上一步打好的两个 .tgz。
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ inputs.version }}
+          path: release
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: 核对 npm 版本和要发的文件
+        working-directory: release
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          current=$(npm --version)
+          [[ $(printf '%s\n' 11.5.1 "$current" | sort -V | head -n1) == 11.5.1 ]] || fail "npm $current 太旧，可信发布要 11.5.1 以上。"
+          echo "npm $current"
+          for name in dsh-zju-campus dsh-zju-assistant; do
+            file=$(jq -r --arg n "$name" '.packages[] | select(.name == $n) | .filename' release-manifest.json)
+            sum=$(jq -r --arg n "$name" '.packages[] | select(.name == $n) | .sha256' release-manifest.json)
+            [[ "$file" == "$name-$VERSION.tgz" ]] || fail "清单里 $name 的文件是 $file。"
+            echo "$sum  $file" | sha256sum --check
+            inner=$(tar -xzOf "$file" package/package.json | jq -r '.name + "@" + .version')
+            [[ "$inner" == "$name@$VERSION" ]] || fail "$file 里的 package.json 是 $inner。"
+          done
+      - name: 先发 dsh-zju-campus，npm 上查得到了再发 dsh-zju-assistant
+        working-directory: release
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          integrity_on_npm() {
+            curl -fsS --max-time 30 --retry 3 -H 'Accept: application/vnd.npm.install-v1+json' "https://registry.npmjs.org/$1" \
+              | jq -r --arg v "$VERSION" '.versions[$v].dist.integrity // ""'
+          }
+          # 安装时读的就是这份元数据；每 10 秒查一次，最多等 10 分钟。
+          wait_visible() {
+            local got
+            for _ in $(seq 60); do
+              got=$(integrity_on_npm "$1") || got=""
+              if [[ "$got" == "$2" ]]; then echo "npm 上查得到 $1@$VERSION 了。"; return 0; fi
+              [[ -z "$got" ]] || fail "npm 上的 $1@$VERSION 和这次发的不一样：$got"
+              sleep 10
+            done
+            fail "等了 10 分钟，npm 上还查不到 $1@$VERSION。"
+          }
+          for name in dsh-zju-campus dsh-zju-assistant; do
+            file="$name-$VERSION.tgz"
+            want=$(jq -r --arg n "$name" '.packages[] | select(.name == $n) | .integrity' release-manifest.json)
+            echo "::group::$name@$VERSION"
+            have=$(integrity_on_npm "$name")
+            if [[ -n "$have" ]]; then
+              [[ "$have" == "$want" ]] || fail "npm 上已经有 $name@$VERSION，但和这次打的包不一样（npm：$have，这次：$want）。"
+              echo "npm 上已经有 $name@$VERSION，和这次打的包一致（上一次运行发过），跳过。"
+            elif [[ "$DRY_RUN" == true ]]; then
+              # --dry-run 也会去换 OIDC 令牌，只是不上传；换没换到看 verbose 日志。
+              npm publish "./$file" --dry-run --provenance --loglevel verbose 2>&1 | tee "publish-$name.log"
+              grep -q 'oidc Successfully retrieved and set token' "publish-$name.log" \
+                || fail "$name 没换到 npm 令牌：查 npmjs.com 上这个包的 Trusted Publisher（仓库、工作流文件 release.yml、环境 npm）。"
+              echo "OIDC 换令牌成功：$name"
+            else
+              npm publish "./$file" --provenance --loglevel verbose
+            fi
+            echo "::endgroup::"
+            [[ "$DRY_RUN" == true ]] || wait_visible "$name" "$want"
+          done
+          {
+            if [[ "$DRY_RUN" == true ]]; then
+              echo "## 演练完成：两个包都换到了 npm 令牌，没有发包。"
+            else
+              echo "## npm 上已经有 $VERSION"
+              echo
+              echo "- https://www.npmjs.com/package/dsh-zju-campus/v/$VERSION"
+              echo "- https://www.npmjs.com/package/dsh-zju-assistant/v/$VERSION"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: 打 tag、公开 GitHub Release
+    needs: [preflight, publish]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      SHA: ${{ needs.preflight.outputs.sha }}
+      TAG: ${{ needs.preflight.outputs.tag }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ inputs.version }}
+          path: ${{ runner.temp }}/release
+      - name: 源码包和 SHA-256 校验文件
+        run: |
+          set -euo pipefail
+          assets="$RUNNER_TEMP/assets"
+          mkdir -p "$assets"
+          git archive --format=zip -o "$assets/dsh-zju-assistant-$VERSION-source.zip" "$SHA"
+          cp "$RUNNER_TEMP/release/dsh-zju-assistant-$VERSION.tgz" "$RUNNER_TEMP/release/dsh-zju-campus-$VERSION.tgz" "$assets/"
+          cd "$assets"
+          sha256sum "dsh-zju-assistant-$VERSION-source.zip" "dsh-zju-assistant-$VERSION.tgz" "dsh-zju-campus-$VERSION.tgz" > dsh-SHA256SUMS.txt
+          cat dsh-SHA256SUMS.txt
+      - name: 打 tag
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          if ref=$(gh api "repos/$REPO/git/ref/tags/$TAG" 2>/dev/null); then
+            target=$(jq -r .object.sha <<<"$ref")
+            [[ $(jq -r .object.type <<<"$ref") == tag ]] && target=$(gh api "repos/$REPO/git/tags/$target" --jq .object.sha)
+            [[ "$target" == "$SHA" ]] || fail "tag $TAG 已经指向 $target，不是 $SHA。"
+            echo "tag $TAG 已经在 $SHA 上。"
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$SHA" > /dev/null
+            echo "打了 tag $TAG → $SHA"
+          fi
+      - name: 附上文件并公开 Release
+        run: |
+          set -euo pipefail
+          assets="$RUNNER_TEMP/assets"
+          gh release upload "$TAG" --repo "$REPO" --clobber \
+            "$assets/dsh-SHA256SUMS.txt" \
+            "$assets/dsh-zju-assistant-$VERSION-source.zip" \
+            "$assets/dsh-zju-assistant-$VERSION.tgz" \
+            "$assets/dsh-zju-campus-$VERSION.tgz"
+          if [[ $(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft) == true ]]; then
+            gh release edit "$TAG" --repo "$REPO" --draft=false
+          fi
+          url=$(gh release view "$TAG" --repo "$REPO" --json url --jq .url)
+          echo "## Release 已公开：$url" >> "$GITHUB_STEP_SUMMARY"

@@ -4,7 +4,7 @@
  */
 import path from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { ChatWatch, runChat } from '../chat-watch.mjs'
+import { ChatWatch, openChatSession, runChat } from '../chat-watch.mjs'
 import { chatContextId } from '../context-sources.mjs'
 import { askModel } from '../model.mjs'
 import { output } from '../tools.mjs'
@@ -18,6 +18,8 @@ export function chatRow(key, platform) {
     start(ctx, campus) {
       const watch = new ChatWatch({
         platform, plugins: campus.plugins, settingsFile: campus.store.file(`${platform}-chats.json`), cacheFile: path.join(campus.home, 'cache', `${platform}-chats.json`),
+        // 一轮同步里的读取共用一个读取进程（微信才有），库只解密一次。
+        session: openChatSession,
         // 一批最多一万二千字、几百条消息，整理出的事项可能有十几条：比别处多留些 token 和时间。
         ask: input => askModel(ctx, { ...input, reasoningEffort: 'low', maxTokens: 8000, timeoutMs: 90_000 }), onNew: alert => campus.push(alert),
         // AI 整理时告诉模型这位学生是谁（基础信息，不含学号、姓名）和这个群已确认对应哪门课。

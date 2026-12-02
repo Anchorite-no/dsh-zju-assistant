@@ -284,6 +284,96 @@ export function runChat(platform, args, { signal, timeoutMs = 180_000, dataDir =
     })
   })
 }
+/**
+ * 一轮同步里复用的微信读取进程（读取器的 serve 模式）：几个聊天、翻页、查群主都交给同一个进程，库只整份解密一次，
+ * 之后只应用微信新写入的部分。单独起一次读取器要把消息库整份解密（实测 130 MB 的库约 2 秒 CPU），同一进程里再查只要零点一秒。
+ * 同步完就关（close），解密的库不在内存里久留。钉钉的读取器没有这个模式，返回 null，照旧一条命令起一个进程。
+ * 返回 { dataDir, alive(), run(platform, args, { signal, timeoutMs }), close() }，run 和 runChat 一样交回读取器的结果。
+ */
+export function openChatSession(platform, { dataDir = '' } = {}) {
+  if (platform !== 'wechat') return null
+  const child = spawn(process.execPath, [path.join(CORE_ROOT, platform, 'scripts', platform + '.mjs'), 'serve'], {
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'ignore'],
+    env: nodeEnv(dataDir ? { [DATA_DIRS[platform]]: dataDir } : {})
+  })
+  const pending = new Map()
+  let next = 1,
+    buffer = '',
+    lost = null
+  const end = (error) => {
+    lost ??= error
+    for (const { fail } of pending.values()) fail(lost)
+    pending.clear()
+  }
+  const kill = () => {
+    if (child.exitCode !== null || child.signalCode !== null) return
+    if (process.platform === 'win32' && child.pid) {
+      const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+      killer.on('error', () => child.kill())
+    } else child.kill()
+  }
+  child.once('error', () => end(new Error('聊天读取器没有启动')))
+  child.once('close', () => end(new Error('聊天读取器意外退出')))
+  child.stdin.on('error', () => {})
+  child.stdout.setEncoding('utf8').on('data', (chunk) => {
+    buffer += chunk
+    if (buffer.length > 32 * 1024 * 1024) {
+      kill()
+      end(new Error('聊天读取结果过大，请缩小范围'))
+      return
+    }
+    for (let at = buffer.indexOf('\n'); at >= 0; at = buffer.indexOf('\n')) {
+      const line = buffer.slice(0, at)
+      buffer = buffer.slice(at + 1)
+      let reply
+      try {
+        reply = JSON.parse(line)
+      } catch {
+        continue
+      }
+      const waiting = pending.get(reply?.id)
+      if (!waiting) continue
+      pending.delete(reply.id)
+      typeof reply.result?.ok === 'boolean' ? waiting.done(reply.result) : waiting.fail(new Error('聊天读取器没有返回有效结果'))
+    }
+  })
+  return {
+    dataDir,
+    alive: () => !lost,
+    run(_platform, args, { signal, timeoutMs = 180_000 } = {}) {
+      return new Promise((resolve, reject) => {
+        if (lost) return reject(lost)
+        if (signal?.aborted) return reject(new Error('已停止'))
+        const id = next++
+        const settle = (finish, value) => {
+          clearTimeout(timer)
+          signal?.removeEventListener('abort', abort)
+          pending.delete(id)
+          finish(value)
+        }
+        // 停下或超时就关掉整个读取进程：这一轮剩下的读取改回各自起进程。
+        const abort = () => {
+            kill()
+            settle(reject, new Error('已停止'))
+          },
+          timer = setTimeout(() => {
+            kill()
+            settle(reject, new Error('聊天读取超时，请稍后重试'))
+          }, timeoutMs)
+        signal?.addEventListener('abort', abort, { once: true })
+        pending.set(id, { done: (result) => settle(resolve, result), fail: (error) => settle(reject, error) })
+        child.stdin.write(JSON.stringify({ id, args }) + '\n')
+      })
+    },
+    close() {
+      end(new Error('聊天读取器已关闭'))
+      child.stdin.end()
+      // 正常几十毫秒就退出；万一卡住，过一会儿强行结束。
+      setTimeout(kill, 10_000).unref()
+    }
+  }
+}
 export class ChatWatch {
   constructor({
     platform,
@@ -291,6 +381,7 @@ export class ChatWatch {
     settingsFile,
     cacheFile,
     run = runChat,
+    session = () => null,
     ask,
     identity = () => ({}),
     courses = () => [],
@@ -306,6 +397,7 @@ export class ChatWatch {
       settingsFile,
       cacheFile,
       run,
+      openSession: session,
       ask,
       identity,
       courses,
@@ -397,7 +489,9 @@ export class ChatWatch {
       controller = new AbortController()
     this.controllers.add(controller)
     try {
-      const result = await this.run(this.platform, args, { signal: controller.signal, dataDir })
+      // 一轮同步开着的读取进程读的是同一处数据时交给它；它没了（停下、超时、意外退出）就照旧单独起一个。
+      const session = this.session?.alive() && this.session.dataDir === dataDir ? this.session : null
+      const result = await (session ? session.run.bind(session) : this.run)(this.platform, args, { signal: controller.signal, dataDir })
       this.require()
       if (generation !== this.generation) throw Error('操作已停止')
       if (!result.ok) {
@@ -778,6 +872,12 @@ export class ChatWatch {
     this.syncing ??= this.serial(async () => {
       const at = new Date(this.now()).toISOString()
       let fresh = []
+      // 这一轮的读取共用一个读取进程，做完就关。起不来也不要紧：call 照旧单独起进程。
+      try {
+        this.session = this.openSession(this.platform, { dataDir: this.settings().dataDir })
+      } catch {
+        this.session = null
+      }
       try {
         const status = await this.call(['status'])
         this.save({ running: status.running === true, error: null, checkedAt: at })
@@ -797,6 +897,9 @@ export class ChatWatch {
         }
       } catch (error) {
         if (this.enabled()) this.save({ error: error.message, checkedAt: at })
+      } finally {
+        this.session?.close()
+        this.session = null
       }
       if (fresh.length && this.enabled()) {
         try {

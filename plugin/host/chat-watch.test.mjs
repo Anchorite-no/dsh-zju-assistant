@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { ChatWatch, messageText, batches, deadlineOf, parseMatters, summaryPrompt } from './chat-watch.mjs'
+import { ChatWatch, messageText, batches, deadlineOf, parseMatters, summaryPrompt, openChatSession } from './chat-watch.mjs'
 
 function fixture(t, extra = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'campus-chat-watch-'))
@@ -126,6 +126,62 @@ test('a sync waits behind a chat lookup instead of being dropped, and only the s
   assert.equal(first.syncing, false, 'the result of a sync already says it is over')
   assert.equal(second.syncing, false)
   assert.equal(service.snapshot().busy, false)
+})
+test('one sync shares a reader session for every read and closes it; lookups and a lost session read on their own', async (t) => {
+  const sessions = []
+  let service
+  const open = (platform, { dataDir }) => {
+    const session = { platform, dataDir, calls: [], closed: false, lost: false }
+    Object.assign(session, {
+      alive: () => !session.lost && !session.closed,
+      run: async (...args) => {
+        session.calls.push(args[1])
+        if (session.lost) throw Error('聊天读取器意外退出')
+        return service.run(...args)
+      },
+      close: () => (session.closed = true)
+    })
+    sessions.push(session)
+    return session
+  }
+  const fixed = fixture(t, { pageSize: 2, options: { session: open } })
+  service = fixed.service
+  const { world, message, add } = fixed
+  await add()
+  world.messages = Array.from({ length: 5 }, (_, i) => message('m' + i, 1000 + i))
+  world.at += 60_000
+  await service.refresh()
+  assert.equal(sessions.length, 1)
+  const [first] = sessions
+  assert.deepEqual([first.platform, first.dataDir, first.closed], ['wechat', '', true])
+  assert.deepEqual(first.calls.map((a) => a[0] === 'chat' ? a[1] : a[0]), ['status', 'read', 'read', 'read'], 'status and every page went through the session')
+  assert.equal(service.notices().length, 5)
+  const before = world.calls.length
+  await service.find({ query: '群' })
+  assert.equal(first.calls.length, 4, 'a lookup outside a sync does not use a closed session')
+  assert.equal(world.calls.length, before + 1)
+
+  world.messages.push(message('m9', 9000))
+  world.at += 60_000
+  const lose = service.openSession
+  service.openSession = (...args) => {
+    const session = lose(...args)
+    const run = session.run
+    session.run = async (...call) => {
+      if (session.calls.length) session.lost = true
+      return run(...call)
+    }
+    return session
+  }
+  await service.refresh()
+  const second = sessions[1]
+  assert.equal(second.closed, true)
+  assert.equal(service.notices().length, 5, 'the read that hit the lost session failed without moving progress')
+  assert.match(service.snapshot().tracks[0].error, /意外退出/)
+  world.at += 60_000
+  service.openSession = () => null
+  await service.refresh()
+  assert.equal(service.notices().length, 6, 'without a session the reads run on their own')
 })
 test('a chosen chat data folder is checked before it is saved, then every read goes there', async (t) => {
   const calls = []
@@ -482,4 +538,26 @@ test('a deadline is kept only when its original wording is in the messages and t
   assert.equal(check('2026-10-28', '尽快', sent('尽快交')), '')
   // 说这句话的那条消息是前一天发的：「明天」是 10-21。
   assert.equal(check('2026-10-21', '明天', [{ id: 'x', sentAt: '2026-10-20T20:00:00+08:00', text: '明天交' }, { id: 'y', sentAt: '2026-10-21T08:00:00+08:00', text: '好' }]), '2026-10-21')
+})
+
+test('the WeChat reader session answers over its pipe, stops on abort and is gone once closed', { skip: !['win32', 'darwin'].includes(process.platform) }, async (t) => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'chat-session-')))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const account = path.join(root, 'xwechat_files', 'wxid_test_0000')
+  fs.mkdirSync(path.join(account, 'db_storage', 'contact'), { recursive: true })
+  fs.writeFileSync(path.join(account, 'db_storage', 'contact', 'contact.db'), 'x')
+  assert.equal(openChatSession('dingtalk'), null, 'only the WeChat reader has a session mode')
+  const session = openChatSession('wechat', { dataDir: root })
+  assert.equal(session.dataDir, root)
+  assert.deepEqual((await session.run('wechat', ['profiles'])).profiles, [{ id: 'wxid_test_0000', path: account }])
+  assert.equal((await session.run('wechat', ['chat', 'nothing'])).status, 'invalid_input')
+  session.close()
+  assert.equal(session.alive(), false)
+  await assert.rejects(session.run('wechat', ['profiles']))
+  const stopped = openChatSession('wechat', { dataDir: root }), controller = new AbortController()
+  const pending = stopped.run('wechat', ['profiles'], { signal: controller.signal })
+  controller.abort()
+  await assert.rejects(pending, /已停止/)
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  assert.equal(stopped.alive(), false, 'stopping a read ends the session process')
 })

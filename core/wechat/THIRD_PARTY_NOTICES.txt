@@ -1,4 +1,6 @@
-scripts/local/runtime-key.cs uses the Windows runtime XOR blob format documented by:
+The reader in lib/wechat/ is ported from weixin-skill (commit d96a535, the same author's project), read-only parts only.
+
+lib/wechat/database.ts (keyFromBlob) uses the Windows runtime XOR blob format documented by:
 https://github.com/TANGandXUE/wcdb-key-tool/blob/main/wcdb_key_tool_windows.py
 Source blob SHA: 54d729508454859afc66050f161e604c875b288e
 The target-only codec traversal and verification are implemented locally.
@@ -25,10 +27,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-scripts/local/macos-memory.c and macos-debugger.plist come unchanged from weread-skill's macOS backend
-(commit f629ca9, contributed by spdc-elm): it ports this project's authenticated codec traversal to Mach APIs.
-lib/macos.mjs ports that backend's snapshot.py and macos_image.py (SQLCipher pages, committed WAL, V1/V2 image
-cache) to Node.
+scripts/macos/memory.c and debugger.plist come from weread-skill's macOS backend (commit f629ca9, contributed
+by spdc-elm), as carried by weixin-skill d96a535 (only a comment changed): it ports this project's authenticated
+codec traversal to Mach APIs. lib/wechat/macos.ts and lib/wechat/database.ts run it and decrypt SQLCipher pages,
+committed WAL frames and V1/V2 image caches in Node.
 
 Chat media format references (the local parser and key handling are implemented here):
 - WeChat V1/V2 image layout and ASCII image-key discovery:
@@ -38,8 +40,11 @@ Chat media format references (the local parser and key handling are implemented 
 - WXGF / WXAM HEVC stream structure:
   https://sarv.blog/posts/wxam/
 
-Runtime media dependencies are installed by npm, not copied into source:
+Runtime dependencies are installed by npm, not copied into source:
 - silk-wasm 3.7.1 (MIT): https://github.com/idranme/silk-wasm
-- ffmpeg-static 5.3.0 (GPL-3.0-or-later): https://github.com/eugeneware/ffmpeg-static
-  The bundled FFmpeg binary carries its own license and build/source information
-  in the package's accompanying files and upstream binary release.
+- Koffi 3.3.8 (MIT), its Windows binary packages @koromix/koffi-win32-x64 and @koromix/koffi-win32-arm64:
+  https://koffi.dev, https://github.com/Koromix/koffi
+  Copyright (C) 2026 Niels Martignène <niels.martignene@protonmail.com>, under the MIT License above.
+- FFmpeg is not installed with this reader. WXGF previews use the binary named by FFMPEG_PATH, or ffmpeg-static
+  (GPL-3.0-or-later, https://github.com/eugeneware/ffmpeg-static) when a developer has installed it; that binary
+  carries its own license and build/source information.

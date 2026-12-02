@@ -1,5 +1,5 @@
 // Read-only WeChat task access. Database keys travel only over anonymous pipes.
-// SQLCipher layout and page authentication follow runtime-key.cs in this project.
+// SQLCipher layout and page authentication follow lib/wechat/database.ts in this project.
 #include <CommonCrypto/CommonHMAC.h>
 #include <CommonCrypto/CommonKeyDerivation.h>
 #include <CommonCrypto/CommonCryptor.h>

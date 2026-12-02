@@ -17,8 +17,8 @@ createRequire(import.meta.url)('electron')
 for (const core of CORES) {
   console.log(`安装 ${core} 的锁定依赖`)
   await new Promise((resolve, reject) => {
-    // The OS keyring binding in ZJU Core selects its native binary through optionalDependencies.
-    const args = [npm, 'ci', '--no-audit', '--no-fund', '--include=dev', ...(core === 'core/zju' || core.endsWith('/vendor') ? [] : ['--omit=optional'])]
+    // The OS keyring binding in ZJU Core and the koffi binding in the WeChat reader select their native binary through optionalDependencies.
+    const args = [npm, 'ci', '--no-audit', '--no-fund', '--include=dev', ...(['core/zju', 'core/wechat'].includes(core) || core.endsWith('/vendor') ? [] : ['--omit=optional'])]
     const child = spawn(process.execPath, args, { cwd: path.join(root, core), stdio: 'inherit', windowsHide: true })
     child.once('error', reject)
     child.once('exit', code => code === 0 ? resolve() : reject(new Error(`${core} 安装失败（${code}）`)))

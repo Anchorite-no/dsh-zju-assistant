@@ -1,7 +1,21 @@
 {
   "name": "campus-wechat-chat",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "dependencies": { "htmlparser2": "^10.1.0", "silk-wasm": "^3.7.1" }
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "silk-wasm": "^3.7.1"
+  },
+  "optionalDependencies": {
+    "@koromix/koffi-win32-arm64": "3.3.8",
+    "@koromix/koffi-win32-x64": "3.3.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
 }

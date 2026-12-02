@@ -6,5 +6,6 @@
 - 微信数据库格式相关来源及 MIT 许可全文见 [core/wechat/THIRD_PARTY_NOTICES.txt](core/wechat/THIRD_PARTY_NOTICES.txt)、[core/weread/THIRD_PARTY_NOTICES.txt](core/weread/THIRD_PARTY_NOTICES.txt)。
 - DeepSeek Harness、微信公众号浏览器适配器所用的 Electron，以及插件按需下载的 FFmpeg，沿用各自的许可证。FFmpeg 下载来源 `ffmpeg-static` 标注为 `GPL-3.0-or-later`。
 - 系统凭据库桥接库 `@napi-rs/keyring` 使用 MIT 许可，完整声明随该依赖分发。
+- Windows 上读本机微信用的 Koffi（平台包 `@koromix/koffi-win32-x64`、`@koromix/koffi-win32-arm64`）使用 MIT 许可，版权声明见 [core/wechat/THIRD_PARTY_NOTICES.txt](core/wechat/THIRD_PARTY_NOTICES.txt)。
 
 分发修改版或安装包时，须保留适用的第三方声明，并按 GPL 和各组件许可证履行相应的源码提供及分发义务。上面是仓库内明确保留的来源索引，不替代依赖包各自的完整许可文本。

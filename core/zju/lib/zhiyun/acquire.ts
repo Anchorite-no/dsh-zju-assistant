@@ -5,7 +5,7 @@ import { ConfigError, RemoteRejected, ZjuError } from "../core/errors.ts";
 import { writeJson, readJson } from "../core/fsjson.ts";
 import { paths } from "../core/paths.ts";
 import { log } from "../core/output.ts";
-import { BASE, type Zhiyun } from "./client.ts";
+import { BASE, signPlayback, type Zhiyun } from "./client.ts";
 import { Transfer, downloadFile, pool, safeName, exists } from "./download.ts";
 import { downloadMedia, extractLocalAudio, type AudioFormat } from "./media.ts";
 import { slides, transcript } from "./materials.ts";
@@ -85,7 +85,8 @@ export async function acquire(client: Zhiyun, lessons: Lesson[], opts: AcquireOp
     const state: DownloadManifest = { version: 2, type: "zhiyun-download", courseId, title: opts.title ?? previous?.title ?? `课程 ${courseId}`, kinds: opts.kinds,
       lessons: lessons.map(l => ({ ...publicLesson(l), files: previous?.lessons.find(p => p.lessonId === l.subId)?.files ?? [] })), status: "running", skipped, updatedAt: new Date().toISOString() };
     const save = () => { state.updatedAt = new Date().toISOString(); writeJson(manifestPath, state); }; save();
-    const transfer = new Transfer({ threads: opts.threads ?? 4, retries: opts.retries ?? 2, timeoutMs: opts.timeoutMs ?? 120000, ...(opts.signal ? { signal: opts.signal } : {}), headers: url => {
+    const user = await client.user();
+    const transfer = new Transfer({ threads: opts.threads ?? 4, retries: opts.retries ?? 2, timeoutMs: opts.timeoutMs ?? 120000, ...(opts.signal ? { signal: opts.signal } : {}), sign: url => signPlayback(url, user), headers: url => {
       const cookie = ["classroom.zju.edu.cn", "yjapi.cmc.zju.edu.cn"].includes(new URL(url).hostname) ? client.ctx.http.jar.getCookieHeader(url) : "";
       return { Referer: BASE + "/", ...(cookie ? { Cookie: cookie } : {}) };
     } });

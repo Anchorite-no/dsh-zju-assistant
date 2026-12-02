@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { CookieJar, type HttpResponse } from "../core/http.ts";
 import { AuthExpired, BadResponse, ConfigError, RemoteRejected } from "../core/errors.ts";
 import { openContext, type Context, type OpenOptions } from "../webvpn/transport.ts";
@@ -35,6 +36,17 @@ export function tokenFromCookie(value: string | undefined): string | undefined {
   let decoded: string;
   try { decoded = decodeURIComponent(value); } catch { return undefined; }
   return decoded.match(/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/)?.[0];
+}
+// Since 2026-12 the video CDNs (vod/resource.cmc) answer 403 unless the URL carries the player's
+// play-auth signature (config.js OPEN_PLAY_AUTH): t=<userId>-<unix>-md5(pathname + userId + tenantId + unix).
+// The auth_key some playback URLs already carry is not enough on its own. Live streams are not signed.
+const PLAY_HOSTS = new Set(["vod.cmc.zju.edu.cn", "resource.cmc.zju.edu.cn"]);
+export function signPlayback(url: string, user: { id: string; tenantId: string }, now = Date.now()): string {
+  const u = new URL(url);
+  if (!PLAY_HOSTS.has(u.hostname) || !/\.(mp4|m3u8|flv|webm|mkv)$/i.test(u.pathname)) return url;
+  const ts = Math.floor(now / 1000);
+  u.searchParams.set("t", `${user.id}-${ts}-${createHash("md5").update(u.pathname + user.id + user.tenantId + ts).digest("hex")}`);
+  return u.href;
 }
 function expired(r: HttpResponse): boolean {
   const j = r.json<JsonObject>();

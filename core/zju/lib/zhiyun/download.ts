@@ -43,6 +43,8 @@ export interface TransferOptions {
   signal?: AbortSignal;
   transfer?: typeof fetch;
   headers?: (url: string) => Record<string, string>;
+  /** Rewrites the URL right before each attempt, for signatures that carry a timestamp. Resume identity stays the unsigned URL. */
+  sign?: (url: string) => string;
 }
 export class Transfer {
   readonly threads: number;
@@ -86,7 +88,7 @@ export class Transfer {
         this.options.signal?.throwIfAborted();
         const signal = AbortSignal.any([AbortSignal.timeout(this.options.timeoutMs ?? 120_000), ...(this.options.signal ? [this.options.signal] : [])]);
         try {
-          let current = url; const initialOrigin = new URL(url).origin;
+          let current = this.options.sign?.(url) ?? url; const initialOrigin = new URL(current).origin;
           for (let hop = 0; hop <= 8; hop++) {
             const u = new URL(current);
             if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) throw new ConfigError("下载 URL 无效");

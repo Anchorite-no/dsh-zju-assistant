@@ -125,6 +125,17 @@ test('zju 工具：dsh 没问用户就拒绝时照实说，和用户点了拒绝
   await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents: { roots: () => [] } }), /^Error: 子任务不能请用户批准，命令没有执行。[^]*交回主对话/)
   // 主对话照模式说。
   await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents: { roots: () => [exec.agent] } }), notAsked)
+
+  // dsh 0.2.2-rc.5 起 agents 没有 roots()，子任务树归 subagents 管；子任务的会话头上有 origin: 'subagent'。
+  const agents = { get: () => exec.agent, list: () => [exec.agent] }
+  const subtask = /^Error: 子任务不能请用户批准，命令没有执行。[^]*交回主对话/
+  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents, subagents: { rootOf: () => ({}) } }), subtask)
+  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents, subagents: { rootOf: agent => agent } }), notAsked)
+  // rootOf 问不出来（比如派它的对话已经没了）时不乱说成子任务，照模式说。
+  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents, subagents: { rootOf: () => { throw new Error('agent has no active runtime owner') } } }), notAsked)
+  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents }), notAsked)
+  const child = { agent: { session: { header: { origin: 'subagent' } } }, callId: 'call-2', signal: exec.signal }
+  await assert.rejects(zjuTool({ get: name => name === 'approval' ? answering('rejected', { overrideOf: () => 'never' }) : undefined }, campus).execute({ args }, child), subtask)
 })
 
 test('zju 工具由宿主起子进程跑 core：--help 的说明从 stderr 带回来，环境照根行给的', async (t) => {

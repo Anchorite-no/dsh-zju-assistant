@@ -167,7 +167,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('settings.section.icon', () =>
     ctx.slots.register({ name: 'settings.section.icon', id: PROFILE_SECTION, label: '个人档案' }, ProfileIcon))
   // 0.2.1 的导航按分区 id 选图标，插件的分区一律是齿轮，和「通用设置」撞了，又传不了自己的图标（2026-11-04）。
-  // 给「个人档案」那一项的按钮加个标记，style.css 只在 0.2.1 的结构上照它换图标。npm 的 latest 还是 0.2.1，先留着。
+  // 给「个人档案」那一项的按钮加个标记，style.css 只在 0.2.1 的结构上照它换图标。engines 仍认 0.2.1（npm 的 latest 2026-12 起是 0.2.2-rc.5），先留着。
   ctx.effect(() => markSettingsNav('个人档案', 'profile'), 'zju-campus: profile icon in settings nav')
 
   for (const row of ROWS) {

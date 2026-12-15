@@ -1,11 +1,11 @@
 {
   "name": "dsh-zju-assistant-workspace",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "private": true,
   "license": "GPL-3.0-only",
   "description": "ZJU All-in-One Assistant: DeepSeek Harness plugin for Windows and macOS",
   "engines": {
-    "node": ">=24.18.0 <25",
+    "node": "^24.22.3",
     "npm": ">=11 <12"
   },
   "scripts": {
@@ -27,7 +27,7 @@
     "security": "node scripts/check-security.mjs"
   },
   "dependencies": {
-    "@deepseek-ai/dsh": "0.2.2-rc.5",
+    "@deepseek-ai/dsh": "0.3.0-rc.2",
     "@napi-rs/keyring": "2.1.2",
     "imapflow": "^2.5.2",
     "js-yaml": "^4.3.2",
@@ -35,17 +35,28 @@
     "nodemailer": "^10.1.2"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5",
-    "@types/react": "18.3",
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-app-boot": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-skill": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tool-registry-native": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
     "electron": "44.10.1",
     "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2"
   },
   "overrides": {
     "@modelcontextprotocol/client": "2.4.0",
     "@deepseek-ai/libreoffice-kit": {
       "fflate": "0.8.3"
+    },
+    "@deepseek-ai/dsh-cua-mcp": {
+      "@modelcontextprotocol/server": "2.4.0"
     }
   }
 }

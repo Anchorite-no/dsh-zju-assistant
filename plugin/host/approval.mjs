@@ -11,16 +11,9 @@ function unasked(ctx, approval, agent, notDone) {
   return ''
 }
 
-/**
- * 这一位是不是别的对话派出来的子任务。dsh 两边都在子任务的会话头上写 origin: 'subagent'，先看它；
- * 再照各版本的办法问：0.2.2-rc.1 及以前是 agents.roots()（主对话都在里面），0.2.2-rc.5 起 agents 没有 roots 了，
- * 子任务树归 subagents 管，rootOf 给出所在那棵树的根，根不是自己就是子任务。直接调 roots() 在 rc.5 上会抛错，
- * 所有写操作在请批准之前就失败（2026-12-02）。问不出来时当作主对话，由 dsh 的回答决定。
- */
+/** 先看会话来源，再用 DSH 的子任务树判断。查不到归属时仍由审批服务决定。 */
 function delegated(ctx, agent) {
   if (agent.session?.header?.origin === 'subagent') return true
-  const agents = ctx.get('agents')
-  if (typeof agents?.roots === 'function') return !agents.roots().includes(agent)
   const subagents = ctx.get('subagents')
   if (typeof subagents?.rootOf !== 'function') return false
   try { return subagents.rootOf(agent) !== agent } catch { return false }

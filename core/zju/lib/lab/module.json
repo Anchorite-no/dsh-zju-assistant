@@ -11,6 +11,7 @@
   "writes": true,
   "provides": [
     "lab timetable",
+    "lab grades",
     "lab courses",
     "lab labs",
     "lab selected",

@@ -540,7 +540,7 @@ test('a deadline is kept only when its original wording is in the messages and t
   assert.equal(check('2026-10-21', '明天', [{ id: 'x', sentAt: '2026-10-20T20:00:00+08:00', text: '明天交' }, { id: 'y', sentAt: '2026-10-21T08:00:00+08:00', text: '好' }]), '2026-10-21')
 })
 
-test('the WeChat reader session answers over its pipe, stops on abort and is gone once closed', { skip: !['win32', 'darwin'].includes(process.platform) }, async (t) => {
+test('the WeChat reader session answers over its pipe, stops on abort and is gone once closed', { skip: !['win32', 'darwin'].includes(process.platform), timeout: 20_000 }, async (t) => {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'chat-session-')))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const account = path.join(root, 'xwechat_files', 'wxid_test_0000')
@@ -551,13 +551,19 @@ test('the WeChat reader session answers over its pipe, stops on abort and is gon
   assert.equal(session.dataDir, root)
   assert.deepEqual((await session.run('wechat', ['profiles'])).profiles, [{ id: 'wxid_test_0000', path: account }])
   assert.equal((await session.run('wechat', ['chat', 'nothing'])).status, 'invalid_input')
-  session.close()
+  const closed = session.close()
   assert.equal(session.alive(), false)
   await assert.rejects(session.run('wechat', ['profiles']))
+  await closed
   const stopped = openChatSession('wechat', { dataDir: root }), controller = new AbortController()
   const pending = stopped.run('wechat', ['profiles'], { signal: controller.signal })
+  const other = stopped.run('wechat', ['profiles'])
   controller.abort()
-  await assert.rejects(pending, /已停止/)
-  await new Promise((resolve) => setTimeout(resolve, 500))
-  assert.equal(stopped.alive(), false, 'stopping a read ends the session process')
+  assert.equal(stopped.alive(), false, 'a stopping process must not accept another page')
+  await Promise.all([pending, other, stopped.run('wechat', ['profiles'])].map(result => assert.rejects(result, /已停止/)))
+  await stopped.close()
+  const slow = openChatSession('wechat', { dataDir: root })
+  await assert.rejects(slow.run('wechat', ['profiles'], { timeoutMs: 1 }), /超时/)
+  assert.equal(slow.alive(), false)
+  await slow.close()
 })

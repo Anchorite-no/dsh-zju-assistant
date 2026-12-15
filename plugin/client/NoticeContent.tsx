@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Button, IconCheckOutlineRegular, IconDownloadOutlineRegular, IconListPenOutlineRegular, IconLoadingOutlineRegular, IconPlusOutlineRegular, IconSparkleRegular,
   MarkdownText, Menu,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorText, campusApi } from './api.ts'
 import { linkProps } from './campus.ts'
 import { ChatMessage, type Message } from './ChatSettings.tsx'

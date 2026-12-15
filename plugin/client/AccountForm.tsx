@@ -3,7 +3,7 @@
  * 密码直接填在框里，默认遮住，点眼睛才显示。能填好几个的账号（CC98）下面有「添加另一个账号」。
  */
 import { useEffect, useState } from 'react'
-import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ACCOUNTS, MAX_ACCOUNTS, TRANSPORT, accountIndexes, numberedKeys, type AccountId } from '../accounts.mjs'
 import { campusApi, errorText, type AccountSnapshot } from './api.ts'
 import { Choice, Field } from './controls.tsx'

@@ -79,6 +79,13 @@ export const labCommands: Record<string, Command> = sessionCommands({
     const sessions = await lab.myTimetable(await termOf(lab, f.term));
     return { currentTime: beijingMinute(Date.now()), count: sessions.length, sessions };
   }),
+  grades: read("每次实验的报告成绩：实验名、序号、教师、分数与是否出分，默认当前学期", { term: TERM }, async (lab, f) => {
+    const reports = await lab.myGrades(await termOf(lab, f.term));
+    const gradedCount = reports.filter(r => r.score !== null).length, pendingCount = reports.length - gradedCount;
+    return { currentTime: beijingMinute(Date.now()), count: reports.length, gradedCount, pendingCount,
+      message: reports.length ? `查到 ${reports.length} 项实验，${gradedCount} 项已评分、${pendingCount} 项未出分。未出分不代表未交报告。` : "该学期没有实验报告成绩记录。",
+      reports };
+  }),
   courses: read("我的实验课：星期、上午或下午、可选实验个数上限、已选个数和选课开放时间", { term: TERM }, async (lab, f) => {
     const term = await termOf(lab, f.term);
     const [courses, selections] = await Promise.all([lab.myCourses(term), lab.mySelections(term)]);

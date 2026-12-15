@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   FileTypeIcon, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDownloadOutlineRegular, IconFolderOpenOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorText, campusApi } from './api.ts'
 import { IconAction, Note, ProgressLine, failure, pluginTitle, useDownloading } from './learnParts.tsx'
 import { openRow } from './campus.ts'

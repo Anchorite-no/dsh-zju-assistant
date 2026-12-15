@@ -6,8 +6,8 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CORES = ['core/zju', 'core/weread', 'core/wechat', 'core/dingtalk', 'core/learn/engine/vendor']
-const [major, minor] = process.versions.node.split('.').map(Number)
-if (major !== 24 || minor < 18) throw new Error('开发与打包请使用 Node.js 24.18 以上的 24.x 版本。')
+const [major, minor, patch] = process.versions.node.split('.').map(Number)
+if (major !== 24 || minor < 22 || (minor === 22 && patch < 3)) throw new Error('开发与打包请使用 Node.js 24.22.3 及以上的 24.x 版本。')
 const npm = process.env.npm_execpath
 if (!npm || !fs.existsSync(npm)) throw new Error('请通过 npm run setup 执行，或在根目录执行 npm ci。')
 // Electron is a development dependency used by the WeRead browser adapter tests,

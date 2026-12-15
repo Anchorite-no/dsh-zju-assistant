@@ -136,7 +136,7 @@ export class ContextSources {
     for (const source of SOURCES) {
       const state = this.state(source)
       if (state.status !== 'available') {
-        const action = source.account === 'zju' ? '在「校园账号」连接统一身份认证及所需的 WebVPN，教务、学在、智云共用这一处账号。' : source.account === 'pta' ? '在「课程与作业」填写独立 PTA 账号。' : '在「学习资料」填写独立学习通账号。'
+        const action = source.account === 'zju' ? '在「校园账号」连接统一身份认证及所需的 WebVPN，教务、学在、智云共用这一处账号。' : source.account === 'pta' ? '在「课程与学习」填写独立 PTA 账号。' : '在「课程与学习」填写独立学习通账号。'
         results.push({ source: source.name, status: state.status, ...(state.status === 'account_required' ? { action } : {}) }); continue
       }
       if (blocked.has(source.account)) { results.push({ source: source.name, status: 'authentication_blocked', action: '同一账号认证失败，本轮不重复尝试。' }); continue }

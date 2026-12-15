@@ -60,7 +60,7 @@ export function zjuTool(ctx, campus) {
     name: 'zju',
     description: [
       '执行一条浙大校园命令（ZJU Core）：课表、考试、成绩、作业、课件和录播，学校与学院通知，二课活动，体育场馆，CC98，电子书和知网，读 PDF/Word/PPT 等文档。',
-      '先加载 zju-campus 技能，照它和它链到的命令说明写参数。args 是命令行上 zju 后面那一串，一项一个，例如 ["notice","search","--keyword","奖学金"]；不确定参数时先用 ["<模块>","--help"]。',
+      '先加载 zju-campus 技能，照它和它链到的命令说明写参数。args 是命令行上 zju 后面那一串，一项一个，例如 ["notice","list","--keyword","奖学金"]；不确定参数时先用 ["<模块>","--help"]。',
       '带 --confirm 的是写操作（选课、预约、报名、交作业、签到、发帖），会先请用户批准，不用设 ZJU_ALLOW_WRITE；权限模式不弹批准时 dsh 会直接拒绝，照报错说的告诉用户，不要改用命令行。结果是命令输出的 JSON，ok 为 false 时照 error 里的原因和提示处理。',
       '结果里有 webvpnLinks（原地址 → WebVPN 地址）时，给用户的这些链接写成 Markdown [原地址或标题](对应的 WebVPN 地址)，显示原来的地址，点开在校外也能上；没有 webvpnLinks 就直接写原地址。',
     ].join(''),

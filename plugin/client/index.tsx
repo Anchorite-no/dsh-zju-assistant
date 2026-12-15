@@ -12,9 +12,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import type { PluginActivationOwnerProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { Button, IconUserOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { PluginActivationOwnerProps, PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import { Button, IconUserOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { BUNDLE, ROWS, rowConfigKey } from '../rows.mjs'
 import { AccountForm } from './AccountForm.tsx'
 import { AffairsPage } from './AffairsPage.tsx'
@@ -104,8 +103,8 @@ function Activation({ onDismiss, onOpenDetails }: PluginActivationOwnerProps) {
  * 一行开着时登记、关掉时撤下。register 返回撤下用的函数；row 是空串时就是根行，一直在。
  * 放在 slots.inject 里：插槽还没声明时先不登记，等它来了再来。
  */
-function whileOn(ctx: Context, slot: string, row: string, register: () => () => void): void {
-  ctx.slots.inject(slot as never, () => {
+function whileOn(ctx: Context, slot: 'main' | 'sidebar.panellist' | 'plugins.row.config', row: string, register: () => () => void): void {
+  ctx.slots.inject(slot, () => {
     let dispose: (() => void) | undefined
     const sync = () => {
       const on = rowOn(row)
@@ -116,28 +115,6 @@ function whileOn(ctx: Context, slot: string, row: string, register: () => () => 
     const off = subscribeStatus(sync)
     return () => { off(); dispose?.(); dispose = undefined }
   })
-}
-
-/**
- * 设置导航里文字是 label 的那一项，按钮加上 data-campus-nav=key。只加一个属性，不增删引擎画的节点；
- * 设置窗口每次打开都重画导航，所以一直看着页面，有变化时下一帧再找一遍。返回停下的函数，标记一起撤掉。
- */
-function markSettingsNav(label: string, key: string): () => void {
-  let frame = 0
-  const mark = () => {
-    frame = 0
-    for (const button of document.querySelectorAll<HTMLButtonElement>('button[class*="navCell"]')) {
-      if (button.dataset.campusNav !== key && button.textContent?.trim() === label) button.dataset.campusNav = key
-    }
-  }
-  const observer = new MutationObserver(() => { frame ||= requestAnimationFrame(mark) })
-  observer.observe(document.body, { childList: true, subtree: true })
-  mark()
-  return () => {
-    observer.disconnect()
-    if (frame) cancelAnimationFrame(frame)
-    for (const button of document.querySelectorAll<HTMLElement>(`[data-campus-nav="${key}"]`)) delete button.dataset.campusNav
-  }
 }
 
 export function apply(ctx: Context): void {
@@ -154,28 +131,23 @@ export function apply(ctx: Context): void {
   // 详情页的返回也认鼠标侧键、Alt+← 和后退键；插件停用时跟着撤掉。
   ctx.effect(() => installBack(), 'zju-campus: back inputs')
 
-  const register = (ctx.slots.register as (options: object, component: unknown) => () => void).bind(ctx.slots)
   for (const panel of PANEL_LIST) {
-    whileOn(ctx, 'main', panel.row, () => register({ name: 'main', key: panel.id }, panel.Page))
-    whileOn(ctx, 'sidebar.panellist', panel.row, () => register({ name: 'sidebar.panellist', id: panel.id, order: panel.order, label: panel.label }, panel.Icon))
+    whileOn(ctx, 'main', panel.row, () => ctx.slots.register({ name: 'main', key: panel.id }, panel.Page))
+    whileOn(ctx, 'sidebar.panellist', panel.row, () => ctx.slots.register({ name: 'sidebar.panellist', id: panel.id, order: panel.order, label: panel.label }, panel.Icon))
   }
 
   // 设置里的「个人档案」：基础信息和记忆，排在通用设置后面。
   ctx.slots.inject('settings.section', () =>
     ctx.slots.register({ name: 'settings.section', id: PROFILE_SECTION, order: 5, label: '个人档案' }, ProfileSettings))
-  // DSH 0.2.2 起插件可以给自己的分区配导航图标，id 和分区相同；0.2.1 没有这个插槽，这里等不到，不会登记。
   ctx.slots.inject('settings.section.icon', () =>
     ctx.slots.register({ name: 'settings.section.icon', id: PROFILE_SECTION, label: '个人档案' }, ProfileIcon))
-  // 0.2.1 的导航按分区 id 选图标，插件的分区一律是齿轮，和「通用设置」撞了，又传不了自己的图标（2026-11-04）。
-  // 给「个人档案」那一项的按钮加个标记，style.css 只在 0.2.1 的结构上照它换图标。engines 仍认 0.2.1（npm 的 latest 2026-12 起是 0.2.2-rc.5），先留着。
-  ctx.effect(() => markSettingsNav('个人档案', 'profile'), 'zju-campus: profile icon in settings nav')
 
   for (const row of ROWS) {
     const accounts = row.accounts, page = CONFIG[row.key]
     if (!accounts && !page) continue
     const body = () => <>{accounts && <AccountForm accounts={accounts} />}{page?.()}</>
-    whileOn(ctx, 'plugins.row.config', row.key, () => register({ name: 'plugins.row.config', key: rowConfigKey(row) },
-      ({ view }: { view: 'summary' | 'page' }) => view === 'summary' ? <>{row.settings}</> : <div className="campus-config">{body()}</div>))
+    whileOn(ctx, 'plugins.row.config', row.key, () => ctx.slots.register({ name: 'plugins.row.config', key: rowConfigKey(row) },
+      ({ view }: PluginConfigViewProps) => view === 'summary' ? <>{row.settings}</> : <div className="campus-config">{body()}</div>))
   }
 
   ctx.slots.inject('plugins.bundle.activation', () =>

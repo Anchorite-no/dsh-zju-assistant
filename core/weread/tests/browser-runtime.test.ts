@@ -21,7 +21,7 @@ test('the Skill starts its own Electron, serves only WeRead requests and exits o
   }finally{
     await runtime.close()
     await assert.rejects(runtime.cookie('wr_vid'),(e:any)=>e.code==='browser_closed')
-    await fs.rm(directory,{recursive:true,force:true})
+    await fs.rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200})
   }
 })
 
@@ -33,7 +33,7 @@ test('real article pages share a browser reader, with native WeChat redirect and
       const child=spawn(electron,[fileURLToPath(new URL('./fixtures/article-page.cjs',import.meta.url)),directory],{env,windowsHide:true,stdio:'ignore'})
       const timer=setTimeout(()=>{child.kill();reject(new Error('Electron page test timed out'))},15000)
       child.on('error',error=>{clearTimeout(timer);reject(error)})
-      child.on('exit',code=>{clearTimeout(timer);resolve(code)})
+      child.on('close',code=>{clearTimeout(timer);resolve(code)})
     })
     const result=JSON.parse(await fs.readFile(path.join(directory,'result.json'),'utf8'))
     assert.equal(code,0,result.error)
@@ -51,7 +51,7 @@ test('real article pages share a browser reader, with native WeChat redirect and
     assert.equal(result.timeout,'verification_timeout','navigation cannot hang beyond the command deadline')
   } finally {
     assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir())+path.sep))
-    await fs.rm(directory,{recursive:true,force:true})
+    await fs.rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200})
   }
 })
 
@@ -63,7 +63,7 @@ test('the owned Electron crops original media and submits grid, ordered, audio a
       const child=spawn(electron,[fileURLToPath(new URL('./fixtures/captcha-frame.cjs',import.meta.url)),directory],{env,windowsHide:true,stdio:'ignore'})
       const timer=setTimeout(()=>{child.kill();reject(new Error('Electron test timed out'))},15000)
       child.on('error',error=>{clearTimeout(timer);reject(error)})
-      child.on('exit',code=>{clearTimeout(timer);resolve(code)})
+      child.on('close',code=>{clearTimeout(timer);resolve(code)})
     })
     const result=JSON.parse(await fs.readFile(path.join(directory,'result.json'),'utf8'))
     assert.equal(code,0,result.error);assert.equal(result.separateProcesses,true)
@@ -89,7 +89,7 @@ test('the owned Electron crops original media and submits grid, ordered, audio a
     assert.deepEqual(result.submissions,[{kind:'image-choice',selected:[2,5]},{kind:'grid-nine',selected:[3,8,9]},{kind:'ordered-click',points:[{x:450,y:80},{x:80,y:300},{x:300,y:200}]},{kind:'audio',text:'012345'},{kind:'slider',left:115},{kind:'slider',left:115}])
   }finally{
     assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir())+path.sep))
-    await fs.rm(directory,{recursive:true,force:true})
+    await fs.rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:200})
   }
 })
 

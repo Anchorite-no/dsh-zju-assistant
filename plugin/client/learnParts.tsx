@@ -1,7 +1,7 @@
 /** 学习页两边（智云的 LearningPage.tsx 和 LearningXuezai.tsx、超星的 LearningChaoxing.tsx）共用的几样小东西。 */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Button, IconChevronRightOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronRightOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { campusApi } from './api.ts'
 import { rowTitle, useRow } from './campus.ts'
 import { agoText, dateText, mixed } from './when.ts'

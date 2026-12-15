@@ -114,7 +114,7 @@ export class Pta implements PtaApi {
   private async current(): Promise<CurrentUser> {
     const data = this.decode<CurrentUser>(await this.send(`${PASSPORT}/api/u/current`, { headers: this.headers() }));
     if (!data.user?.id || data.user.id === "0") throw new AuthExpired("pta");
-    if (data.user.email?.toLowerCase() !== this.username.toLowerCase()) throw new NeedsUser("PTA 会话的账号和填写的邮箱不是同一个", `核对${ACCOUNT_PAGE}里「课程与作业」的 PTA 邮箱，或重新登录正确账号`);
+    if (data.user.email?.toLowerCase() !== this.username.toLowerCase()) throw new NeedsUser("PTA 会话的账号和填写的邮箱不是同一个", `核对${ACCOUNT_PAGE}里「课程与学习」的 PTA 邮箱，或重新登录正确账号`);
     return data;
   }
   login(fresh = false): Promise<CurrentUser> {

@@ -15,7 +15,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Button, IconDownloadOutlineRegular, IconFolderOpenOutlineRegular, IconNewChatOutlineRegular,
   IconPlayOutlineRegular, IconRefreshOutlineRegular, MarkdownText, Tag,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorText, campusApi } from './api.ts'
 import { Alert, Choice, Crumb } from './controls.tsx'
 import { Flow } from './Flow.tsx'

@@ -121,19 +121,13 @@ test('zju 工具：dsh 没问用户就拒绝时照实说，和用户点了拒绝
   await assert.rejects(run(answering('rejected', { overrideOf: () => 'ask', config: { policy: 'never' } })), /^Error: 用户没有批准，命令没有执行。$/)
   // 取消和没有回答者不是模式的事。
   await assert.rejects(run(answering('cancelled', { overrideOf: () => 'never' })), /^Error: 没有得到批准，命令没有执行。$/)
-  // 子任务的策略固定是 never，切模式没用，要交回主对话。
-  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents: { roots: () => [] } }), /^Error: 子任务不能请用户批准，命令没有执行。[^]*交回主对话/)
-  // 主对话照模式说。
-  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents: { roots: () => [exec.agent] } }), notAsked)
-
-  // dsh 0.2.2-rc.5 起 agents 没有 roots()，子任务树归 subagents 管；子任务的会话头上有 origin: 'subagent'。
-  const agents = { get: () => exec.agent, list: () => [exec.agent] }
+  // DSH 0.3 的子任务树由 subagents 管。
   const subtask = /^Error: 子任务不能请用户批准，命令没有执行。[^]*交回主对话/
-  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents, subagents: { rootOf: () => ({}) } }), subtask)
-  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents, subagents: { rootOf: agent => agent } }), notAsked)
+  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { subagents: { rootOf: () => ({}) } }), subtask)
+  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { subagents: { rootOf: agent => agent } }), notAsked)
   // rootOf 问不出来（比如派它的对话已经没了）时不乱说成子任务，照模式说。
-  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents, subagents: { rootOf: () => { throw new Error('agent has no active runtime owner') } } }), notAsked)
-  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents }), notAsked)
+  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { subagents: { rootOf: () => { throw new Error('agent has no active runtime owner') } } }), notAsked)
+  await assert.rejects(run(answering('rejected', { overrideOf: () => 'never' }), { agents: { roots() { throw new Error('removed API') } } }), notAsked)
   const child = { agent: { session: { header: { origin: 'subagent' } } }, callId: 'call-2', signal: exec.signal }
   await assert.rejects(zjuTool({ get: name => name === 'approval' ? answering('rejected', { overrideOf: () => 'never' }) : undefined }, campus).execute({ args }, child), subtask)
 })

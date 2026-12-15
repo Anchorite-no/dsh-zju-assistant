@@ -96,7 +96,7 @@ export class Chaoxing {
     });
     const data = res.json<{ status?: boolean; msg2?: string; mes?: string; containTwoFactorLogin?: boolean }>();
     if (!data || typeof data !== "object") throw new BadResponse(`超星登录返回非 JSON（HTTP ${res.status}）`, { status: res.status });
-    const hint = `检查应用「插件」页里「学习资料」的超星账号和密码；要求验证码或二次验证时先在浏览器里正常登录一次，不要反复尝试`;
+    const hint = `检查应用「插件」页里「课程与学习」的超星账号和密码；要求验证码或二次验证时先在浏览器里正常登录一次，不要反复尝试`;
     if (data.containTwoFactorLogin) throw new NeedsUser("超星登录需要二次验证", hint);
     if (!data.status) throw new NeedsUser(`超星登录失败：${data.msg2 || data.mes || "平台没有给出原因"}`, hint);
     if (!this.uid) throw new BadResponse("超星登录成功但没有拿到会话 Cookie");

@@ -3,7 +3,7 @@
  * 点开一条是整页的单条和编辑（和设置里的记忆是同一套界面，见 Notes.tsx、notebook.tsx）。存在档案目录的 notes/ 里。
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorText, campusApi } from './api.ts'
 import { Alert } from './controls.tsx'
 import { MEMO_WORDS, NoteList, type Note } from './Notes.tsx'

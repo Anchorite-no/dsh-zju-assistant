@@ -4,7 +4,7 @@
  * 账号和密码不在这里，在插件页「ZJU All-in-One Assistant」各行的配置里填。没有桌面版的「对话后复盘」设置。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, IconEditOutlineRegular, IconRefreshOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconEditOutlineRegular, IconRefreshOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IDENTITY_FIELDS } from '../accounts.mjs'
 import { errorText, campusApi } from './api.ts'
 import { Alert, Choice, Field, Select, type SelectOption } from './controls.tsx'

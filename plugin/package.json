@@ -1,6 +1,6 @@
 {
   "name": "dsh-zju-campus",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "description": "ZJU All-in-One Assistant（dsh-zju-assistant）的实现：校园账号和各个子插件。",
   "icon": "./icon.svg",
   "license": "GPL-3.0-only",
@@ -83,8 +83,8 @@
     "README.md"
   ],
   "engines": {
-    "node": ">=24",
-    "dsh": ">=0.2.1-rc.3 <0.3.0"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.3.0-rc.2 <0.4.0-0"
   },
   "scripts": {
     "build": "node build.mjs",
@@ -117,20 +117,24 @@
     "@koromix/koffi-win32-x64": "3.3.8"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.4",
-    "@deepseek-ai/dsh-credentials": ">=0.2.1-rc.3 <0.3.0",
-    "@deepseek-ai/dsh-home-paths": ">=0.2.1-rc.3 <0.3.0",
-    "@deepseek-ai/dsh-llm": ">=0.2.1-rc.3 <0.3.0",
-    "@deepseek-ai/dsh-tools": ">=0.2.1-rc.3 <0.3.0"
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-credentials": ">=0.3.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-home-paths": ">=0.3.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.2 <0.4.0-0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.0.4",
-    "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5"
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-home-paths": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "dsh": {
     "manifestVersion": 1,

@@ -6,7 +6,7 @@
  * 这里没有文章列表：新文章在「校园事务」的通知里看，每个号下面只写最新的一篇，看得出它在不在更新。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, IconPlusOutlineRegular, Modal, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlusOutlineRegular, Modal, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorText, campusApi } from './api.ts'
 import { linkProps, useStatus } from './campus.ts'
 import { Alert } from './controls.tsx'

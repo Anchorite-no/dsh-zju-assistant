@@ -2600,6 +2600,7 @@ button.campus-chat-open { border: 0; background: transparent; padding: 0; text-a
 宽度、左右留白照引擎任务页的内容区，两个页签切过去时标题不跳。
 「日程」是课表那样的格子，见下面「课表格子」。 */
 .campus-schedule {
+  container: campus-schedule / inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -2696,16 +2697,27 @@ button.campus-chat-open { border: 0; background: transparent; padding: 0; text-a
 /* 课表格子：照手机上的课表，一张浅底的卡片，左边一列是节次，右边七列是一周；不画格线，课是圆角的色块。
 表头一行，下面是 13 节，每节一样高；作业的截止也按时间钉在格子里。高度只看节数，和这周有多少事无关；
 块里放不下的字截掉，鼠标放上去看全。页面是纵向的弹性容器，裁边的子项默认会被压到放得下为止，格子不能被压。 */
+/* 由 DSH 的实际内容区扣除导航、提示和留白。窗口太矮时保留最小行高，在日程页内滚动。 */
+.campus-grid-frame {
+  container-type: size;
+  --campus-grid-header: 44px;
+  flex: 1 0 calc(var(--campus-periods) * 34px + var(--campus-grid-header) + 10px);
+}
+
+.campus-plan-info {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
 .campus-grid {
-  /* 每节的高度跟着窗口：减去第一行、表头、上下留白和桌面版顶上 40px 的菜单栏（100dvh 把它也算进去了），再多留 2px 给屏幕缩放的小数，
-     剩下的 13 节平分，最矮 34px、最高 56px。这些加起来要等于这里的 164px，不然默认大小的窗口里整页能滚一点点（2026-11-04）。 */
-  --campus-row: clamp(34px, calc((100dvh - 164px) / var(--campus-periods)), 56px);
+  --campus-row: clamp(34px, calc((100cqh - var(--campus-grid-header) - 10px) / var(--campus-periods)), 56px);
   --campus-axis: 48px;
   --campus-gap: 3px;
   display: grid;
   flex: none;
   grid-template-columns: var(--campus-axis) repeat(7, minmax(0, 1fr));
-  grid-template-rows: 44px calc(var(--campus-row) * var(--campus-periods));
+  grid-template-rows: var(--campus-grid-header) calc(var(--campus-row) * var(--campus-periods));
   column-gap: 2px;
   padding: 2px 8px 8px 2px;
   border-radius: 16px;
@@ -2938,7 +2950,7 @@ button.campus-chat-open { border: 0; background: transparent; padding: 0; text-a
 
 .campus-pin[data-kind='exam'] .campus-pin-when { color: var(--dsw-alias-state-warn-primary); }
 
-/* 自己加的日程在格子里是按钮：去掉按钮自带的边框和字体，鼠标放上去略微提亮，点了打开修改的弹框。 */
+/* 卡片都可以点开。 */
 button.campus-block,
 button.campus-pin {
   margin: 0;
@@ -3008,6 +3020,99 @@ button.campus-pin:focus-visible {
     line-height: 13px;
   }
 
+  .campus-pin {
+    left: 2px;
+    right: 2px;
+    padding: 2px;
+  }
+
+  .campus-pin-when {
+    white-space: nowrap;
+  }
+}
+
+@container campus-schedule (max-width: 560px) {
+  .campus-plan {
+    padding-inline: 12px;
+    padding-bottom: 10px;
+  }
+}
+
+@container campus-page (max-width: 540px) {
+  .campus-plan-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    padding-top: 8px;
+  }
+
+  .campus-plan-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .campus-plan-range {
+    flex: 1;
+    justify-content: space-between;
+    font-size: 13px;
+    gap: 0 4px;
+    margin-left: 2px;
+  }
+
+  .campus-plan-week {
+    font-size: 12px;
+  }
+
+  .campus-grid-frame:has(.campus-mark) {
+    --campus-grid-header: 56px;
+  }
+
+  .campus-grid {
+    --campus-axis: 30px;
+    --campus-gap: 1px;
+    column-gap: 1px;
+    padding-inline: 2px;
+  }
+
+  .campus-grid-dayline {
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    white-space: nowrap;
+  }
+
+  .campus-grid-date {
+    padding-inline: 2px;
+    font-size: 10px;
+  }
+
+  .campus-grid-weekday {
+    line-height: 16px;
+    font-size: 12px;
+  }
+
+  .campus-block-title,
+  .campus-block-sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+
+  .campus-pin-when {
+    text-align: center;
+    font-size: 0;
+  }
+
+  .campus-pin-when::after {
+    content: attr(data-short);
+    font-size: 10px;
+  }
+
+  .campus-pin-title {
+    text-align: center;
+    -webkit-line-clamp: 1;
+  }
 }
 
 /* 校历：一行一个学期或一个特殊的日子，几格并排；最后一格是删除。 */
@@ -3180,23 +3285,4 @@ button.campus-pin:focus-visible {
 
 .campus-config > .campus-alert {
   margin-bottom: 12px;
-}
-
-/* 设置导航里「个人档案」的图标（2026-11-04）：引擎按分区 id 选图标，插件的分区都是齿轮，和「通用设置」一样；
-index.tsx 给这一项按钮加上 data-campus-nav="profile"，这里藏起齿轮，画引擎图标库（dsh-client-ui-primitives，MIT）里的
-IconUserOutline 一个人像，和导航里别的图标一样用 1.3px 的描边（Medium）。原来的 IconListPenOutline 纸页外框只有 1px，摆在一起浅一层。
-用遮罩画，颜色跟着按钮的文字走。
-只在 DSH 0.2.1 的结构上生效（图标 svg 直接是按钮的第一个孩子）。0.2.2 起图标包了一层 span，改用 settings.section.icon 插槽（index.tsx），
-这里不限定结构的话，齿轮藏不掉，人像又多画一个。 */
-button[data-campus-nav='profile'] > svg:first-child {
-  display: none;
-}
-
-button[data-campus-nav='profile']:has(> svg:first-child)::before {
-  content: '';
-  flex: none;
-  width: 16px;
-  height: 16px;
-  background: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.3'%3E%3Cpath d='M8 8.25C9.51878 8.25 10.75 7.01878 10.75 5.5C10.75 3.98122 9.51878 2.75 8 2.75C6.48122 2.75 5.25 3.98122 5.25 5.5C5.25 7.01878 6.48122 8.25 8 8.25Z'/%3E%3Cpath d='M2.5 14.5C2.5 11.5 5.25 10.25 8 10.25C10.75 10.25 13.5 11.5 13.5 14.5'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
 }

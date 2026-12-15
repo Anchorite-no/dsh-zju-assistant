@@ -151,13 +151,13 @@ export function currentTransport(): Transport {
 /** PTA / 百腾独立账号，不回退到校园凭据。 */
 export function ptaCredentials(): { username: string; password: string } {
   const p = readProfile();
-  if (!p.pta_username || !p.pta_password) throw new NeedsUser("缺少 PTA 账号", `在${ACCOUNT_PAGE}打开「课程与作业」，填写 PTA 的邮箱和密码`);
+  if (!p.pta_username || !p.pta_password) throw new NeedsUser("缺少 PTA 账号", `在${ACCOUNT_PAGE}打开「课程与学习」，填写 PTA 的邮箱和密码`);
   return { username: p.pta_username, password: p.pta_password };
 }
 
 /** 超星学习通独立账号（手机号），不回退到校园凭据。 */
 export function chaoxingCredentials(): { username: string; password: string } {
   const p = readProfile();
-  if (!p.chaoxing_username || !p.chaoxing_password) throw new NeedsUser("缺少超星学习通账号", `在${ACCOUNT_PAGE}打开「学习资料」，填写超星的手机号和密码`);
+  if (!p.chaoxing_username || !p.chaoxing_password) throw new NeedsUser("缺少超星学习通账号", `在${ACCOUNT_PAGE}打开「课程与学习」，填写超星的手机号和密码`);
   return { username: p.chaoxing_username, password: p.chaoxing_password };
 }

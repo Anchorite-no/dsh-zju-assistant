@@ -3,7 +3,7 @@
  * 要不要让模型照个人档案把关系不大的收起来；屏蔽词（标题里有就直接收起）。改了马上存，「校园事务」的通知下一次打开就照新的来。
  */
 import { useEffect, useRef, useState } from 'react'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorText, campusApi } from './api.ts'
 import { Alert, Field, TagPicker } from './controls.tsx'
 

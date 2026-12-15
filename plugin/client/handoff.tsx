@@ -2,7 +2,7 @@
  * 把一件事交给助手：开一个新的对话，把写好的一段话放进输入框，用户看过、想补就补，再自己发出去（campus.ts 的 handToAssistant）。
  * 桌面版里「让助手讲这次课」是点了就替用户发出去；插件里新对话由 dsh 的工作区开，拿不到是哪一个对话，所以也只放进输入框。
  */
-import { Button, IconNewChatOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconNewChatOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { handToAssistant as start } from './campus.ts'
 
 /** 开一个新的对话并把 text 放进它的输入框。开不了时抛出原因。send 是桌面版的写法，插件里照样只放进输入框。 */

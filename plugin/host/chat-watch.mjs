@@ -288,7 +288,7 @@ export function runChat(platform, args, { signal, timeoutMs = 180_000, dataDir =
  * 一轮同步里复用的微信读取进程（读取器的 serve 模式）：几个聊天、翻页、查群主都交给同一个进程，库只整份解密一次，
  * 之后只应用微信新写入的部分。单独起一次读取器要把消息库整份解密（实测 130 MB 的库约 2 秒 CPU），同一进程里再查只要零点一秒。
  * 同步完就关（close），解密的库不在内存里久留。钉钉的读取器没有这个模式，返回 null，照旧一条命令起一个进程。
- * 返回 { dataDir, alive(), run(platform, args, { signal, timeoutMs }), close() }，run 和 runChat 一样交回读取器的结果。
+ * alive() 表示还能接请求。close() 立即停接，并返回等读取进程和管道都关闭的 Promise。
  */
 export function openChatSession(platform, { dataDir = '' } = {}) {
   if (platform !== 'wechat') return null
@@ -306,21 +306,31 @@ export function openChatSession(platform, { dataDir = '' } = {}) {
     for (const { fail } of pending.values()) fail(lost)
     pending.clear()
   }
+  let stopping = false
   const kill = () => {
-    if (child.exitCode !== null || child.signalCode !== null) return
+    if (stopping || child.exitCode !== null || child.signalCode !== null) return
+    stopping = true
     if (process.platform === 'win32' && child.pid) {
       const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
       killer.on('error', () => child.kill())
+      killer.on('exit', code => { if (code !== 0) child.kill() })
     } else child.kill()
   }
+  const stop = (error) => {
+    // taskkill 是异步的。先停接并结束全部在途请求，避免下一页复用正在退出的进程。
+    end(error)
+    kill()
+  }
   child.once('error', () => end(new Error('聊天读取器没有启动')))
-  child.once('close', () => end(new Error('聊天读取器意外退出')))
+  const closed = new Promise(resolve => child.once('close', () => {
+    end(new Error('聊天读取器意外退出'))
+    resolve()
+  }))
   child.stdin.on('error', () => {})
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
     buffer += chunk
     if (buffer.length > 32 * 1024 * 1024) {
-      kill()
-      end(new Error('聊天读取结果过大，请缩小范围'))
+      stop(new Error('聊天读取结果过大，请缩小范围'))
       return
     }
     for (let at = buffer.indexOf('\n'); at >= 0; at = buffer.indexOf('\n')) {
@@ -353,24 +363,21 @@ export function openChatSession(platform, { dataDir = '' } = {}) {
           finish(value)
         }
         // 停下或超时就关掉整个读取进程：这一轮剩下的读取改回各自起进程。
-        const abort = () => {
-            kill()
-            settle(reject, new Error('已停止'))
-          },
-          timer = setTimeout(() => {
-            kill()
-            settle(reject, new Error('聊天读取超时，请稍后重试'))
-          }, timeoutMs)
+        const abort = () => stop(new Error('已停止'))
+        const timer = setTimeout(() => stop(new Error('聊天读取超时，请稍后重试')), timeoutMs)
         signal?.addEventListener('abort', abort, { once: true })
         pending.set(id, { done: (result) => settle(resolve, result), fail: (error) => settle(reject, error) })
         child.stdin.write(JSON.stringify({ id, args }) + '\n')
       })
     },
     close() {
+      if (lost) return closed
       end(new Error('聊天读取器已关闭'))
       child.stdin.end()
       // 正常几十毫秒就退出；万一卡住，过一会儿强行结束。
-      setTimeout(kill, 10_000).unref()
+      const timer = setTimeout(kill, 10_000).unref()
+      closed.then(() => clearTimeout(timer))
+      return closed
     }
   }
 }
@@ -898,8 +905,9 @@ export class ChatWatch {
       } catch (error) {
         if (this.enabled()) this.save({ error: error.message, checkedAt: at })
       } finally {
-        this.session?.close()
+        const session = this.session
         this.session = null
+        await session?.close()
       }
       if (fresh.length && this.enabled()) {
         try {

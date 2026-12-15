@@ -3,7 +3,7 @@
  * 上面挂着的任务老师并不管。开关存在引擎侧（host/affairs.mjs），改了马上存，校园事务和日程表下一次打开就照新的来。
  */
 import { useEffect, useRef, useState } from 'react'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorText, campusApi } from './api.ts'
 import { Alert } from './controls.tsx'
 

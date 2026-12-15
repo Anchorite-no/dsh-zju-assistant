@@ -11,7 +11,7 @@ import { useEffect, useState, useSyncExternalStore, type CSSProperties, type Rea
 import {
   Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular,
   IconTrashOutlineRegular, Modal, Toast,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   TERM_NAMES, TERM_WEEKS, WEEKDAY_NAMES, ZJU_PERIODS, addDays, beijing, mondayOf, planDays, semesterKey, weekdayOf,
   type Calendar, type CalendarDay, type DaySource, type OwnEvent, type OwnKind, type PlanData, type PlanDay, type PlanItem,
@@ -117,23 +117,22 @@ function hint(item: PlanItem): string {
   return [`${KIND_LABEL[item.kind] ? `${KIND_LABEL[item.kind]}：` : ''}${item.title}`, when, item.sub, fromLine(item)].filter(Boolean).join('\n')
 }
 
-/** 自己加的日程在格子里是按钮，点了改它；别的只是看。 */
-type OnEdit = (id: string) => void
-function Cell({ item, className, style, onEdit, children, ...data }: { item: PlanItem, className: string, style: CSSProperties, onEdit: OnEdit, children: ReactNode, [key: `data-${string}`]: string | undefined }) {
-  const ref = item.from === 'mine' ? item.ref : undefined
-  if (!ref) return <div className={className} style={style} title={hint(item)} {...data}>{children}</div>
-  return <button type="button" className={className} style={style} title={hint(item)} onClick={() => { onEdit(ref) }} {...data}>{children}</button>
+/** 触屏没有悬停提示。点按卡片能读到完整信息，自己的日程仍直接打开编辑器。 */
+type OnSelect = (item: PlanItem) => void
+function Cell({ item, className, style, onSelect, children, ...data }: { item: PlanItem, className: string, style: CSSProperties, onSelect: OnSelect, children: ReactNode, [key: `data-${string}`]: string | undefined }) {
+  const label = hint(item)
+  return <button type="button" className={className} style={style} title={label} aria-label={label} aria-haspopup="dialog" onClick={() => onSelect(item)} {...data}>{children}</button>
 }
 
 /** 格子里的一块。课只写名字和地点（时间看左边的节次）；考试和备忘写上时间。正在上的那一节加一道外框。 */
-function Block({ placed, live, loose, onEdit }: { placed: Placed, live: boolean, loose: boolean, onEdit: OnEdit }) {
+function Block({ placed, live, loose, onSelect }: { placed: Placed, live: boolean, loose: boolean, onSelect: OnSelect }) {
   const { item, top, bottom, lane, lanes } = placed
   const style = {
     '--campus-block-top': top, '--campus-block-span': bottom - top, '--campus-block-lane': lane, '--campus-block-lanes': lanes,
   } as CSSProperties
   const odd = loose && item.kind === 'class' && item.weekPattern && item.weekPattern !== '每周' ? item.weekPattern : ''
   return (
-    <Cell item={item} className="campus-block" style={style} onEdit={onEdit} data-kind={item.kind} data-live={live ? '' : undefined}>
+    <Cell item={item} className="campus-block" style={style} onSelect={onSelect} data-kind={item.kind} data-live={live ? '' : undefined}>
       {item.kind !== 'class' && <span className="campus-block-time">{item.time}{KIND_LABEL[item.kind] && ` ${KIND_LABEL[item.kind]}`}</span>}
       <span className="campus-block-title">{item.title}</span>
       {item.sub && <span className="campus-block-sub">{item.sub}</span>}
@@ -146,12 +145,12 @@ function Block({ placed, live, loose, onEdit }: { placed: Placed, live: boolean,
  * 钉在格子里的一张卡片：上面一行是「23:59 截止」或者「全天」，下面是名字（最多两行）。是哪门课，鼠标放上去看。
  * 交过的作业还在原来的位置，卡片变淡，上面一行换成绿色的「已完成」。
  */
-function Pin({ pinned, onEdit }: { pinned: Pinned, onEdit: OnEdit }) {
+function Pin({ pinned, onSelect }: { pinned: Pinned, onSelect: OnSelect }) {
   const { item, top } = pinned
   const when = item.done ? '✓ 已完成' : item.kind === 'due' ? `${item.time ?? ''} 截止`.trim() : item.time ? `${item.time}${KIND_LABEL[item.kind] && ` ${KIND_LABEL[item.kind]}`}` : '全天'
   return (
-    <Cell item={item} className="campus-pin" style={{ '--campus-block-top': top } as CSSProperties} onEdit={onEdit} data-kind={item.kind} data-done={item.done ? '' : undefined}>
-      <span className="campus-pin-when">{when}</span>
+    <Cell item={item} className="campus-pin" style={{ '--campus-block-top': top } as CSSProperties} onSelect={onSelect} data-kind={item.kind} data-done={item.done ? '' : undefined}>
+      <span className="campus-pin-when" data-short={item.done ? '已完成' : item.time || when}>{when}</span>
       <span className="campus-pin-title">{item.title}</span>
     </Cell>
   )
@@ -171,49 +170,62 @@ function DayMark({ day }: { day: PlanDay }) {
 }
 
 /** expectTimetable：本科教务网的课表这时候该有（研究生、没填账号时没有，不说「还没读到」）。 */
-function WeekGrid({ days, periods, today, clock, expectTimetable, onEdit }: { days: PlanDay[], periods: readonly Period[], today: string, clock: string, expectTimetable: boolean, onEdit: OnEdit }) {
+function WeekGrid({ days, periods, today, clock, expectTimetable, onEdit }: { days: PlanDay[], periods: readonly Period[], today: string, clock: string, expectTimetable: boolean, onEdit: (id: string) => void }) {
+  const [detail, setDetail] = useState<{ date: string, item: PlanItem } | null>(null)
   const placedDays = days.map(day => ({ day, ...place(day.items, periods) }))
   const nowRow = rowAt(clock, periods)
   const showNow = clock >= periods[0]!.startTime && clock <= periods.at(-1)!.endTime
   return (
-    <div className="campus-grid" style={{ '--campus-periods': periods.length } as CSSProperties}>
-      <div className="campus-grid-corner" />
-      {days.map(day => (
-        <div key={day.date} className="campus-grid-head" data-today={day.date === today ? '' : undefined} data-past={day.date < today ? '' : undefined}>
-          <span className="campus-grid-dayline">
-            <span className="campus-grid-weekday">{WEEKDAY_NAMES[day.weekday - 1]!.slice(1)}</span>
-            <span className="campus-grid-date">{day.date === today ? '今天' : shortDate(day.date)}</span>
-          </span>
-          <DayMark day={day} />
-        </div>
-      ))}
-      <div className="campus-grid-axis">
-        {periods.map(period => (
-          <div key={period.period} className="campus-grid-period">
-            <span>{period.startTime}</span>
-            <b>{period.period}</b>
+    <div className="campus-grid-frame" style={{ '--campus-periods': periods.length } as CSSProperties}>
+      <div className="campus-grid">
+        <div className="campus-grid-corner" />
+        {days.map(day => (
+          <div key={day.date} className="campus-grid-head" data-today={day.date === today ? '' : undefined} data-past={day.date < today ? '' : undefined}>
+            <span className="campus-grid-dayline">
+              <span className="campus-grid-weekday">{WEEKDAY_NAMES[day.weekday - 1]!.slice(1)}</span>
+              <span className="campus-grid-date">{day.date === today ? '今天' : shortDate(day.date)}</span>
+            </span>
+            <DayMark day={day} />
           </div>
         ))}
+        <div className="campus-grid-axis">
+          {periods.map(period => (
+            <div key={period.period} className="campus-grid-period">
+              <span>{period.startTime}</span>
+              <b>{period.period}</b>
+            </div>
+          ))}
+        </div>
+        {placedDays.map(({ day, grid, pins }) => {
+          const onSelect = (item: PlanItem) => {
+            if (item.from === 'mine' && item.ref) onEdit(item.ref)
+            else setDetail({ date: day.date, item })
+          }
+          const isToday = day.date === today
+          return (
+            <div key={day.date} className="campus-grid-day" data-today={isToday ? '' : undefined} data-off={day.off ? '' : undefined} aria-label={`${monthDay(day.date)} ${WEEKDAY_NAMES[day.weekday - 1]}`}>
+              {day.off && (
+                <span className="campus-grid-offnote">
+                  {day.off.note || '放假'}<br />{day.off.moved ? `课挪到 ${shortDate(day.off.moved)}` : '停课'}
+                </span>
+              )}
+              {grid.map((placed, index) => (
+                <Block key={`${placed.item.kind}:${placed.item.title}:${placed.item.time ?? ''}:${index}`} placed={placed} loose={!!day.loose} onSelect={onSelect}
+                  live={isToday && !!placed.item.time && !!placed.item.end && placed.item.time <= clock && clock < placed.item.end} />
+              ))}
+              {pins.map((pinned, index) => <Pin key={`${pinned.item.kind}:${pinned.item.title}:${index}`} pinned={pinned} onSelect={onSelect} />)}
+              {isToday && showNow && <span className="campus-grid-now" style={{ '--campus-block-top': nowRow } as CSSProperties} />}
+              {expectTimetable && day.missing && grid.every(placed => placed.item.kind !== 'class') && <span className="campus-grid-missing">课表还没读到</span>}
+            </div>
+          )
+        })}
       </div>
-      {placedDays.map(({ day, grid, pins }) => {
-        const isToday = day.date === today
-        return (
-          <div key={day.date} className="campus-grid-day" data-today={isToday ? '' : undefined} data-off={day.off ? '' : undefined} aria-label={`${monthDay(day.date)} ${WEEKDAY_NAMES[day.weekday - 1]}`}>
-            {day.off && (
-              <span className="campus-grid-offnote">
-                {day.off.note || '放假'}<br />{day.off.moved ? `课挪到 ${shortDate(day.off.moved)}` : '停课'}
-              </span>
-            )}
-            {grid.map((placed, index) => (
-              <Block key={`${placed.item.kind}:${placed.item.title}:${placed.item.time ?? ''}:${index}`} placed={placed} loose={!!day.loose} onEdit={onEdit}
-                live={isToday && !!placed.item.time && !!placed.item.end && placed.item.time <= clock && clock < placed.item.end} />
-            ))}
-            {pins.map((pinned, index) => <Pin key={`${pinned.item.kind}:${pinned.item.title}:${index}`} pinned={pinned} onEdit={onEdit} />)}
-            {isToday && showNow && <span className="campus-grid-now" style={{ '--campus-block-top': nowRow } as CSSProperties} />}
-            {expectTimetable && day.missing && grid.every(placed => placed.item.kind !== 'class') && <span className="campus-grid-missing">课表还没读到</span>}
-          </div>
-        )
-      })}
+      {detail && (
+        <Modal open title={monthDay(detail.date) + ' · ' + ({ class: '课程', exam: '考试', due: '截止事项', event: '日程' })[detail.item.kind]}
+          closeLabel="关闭" onClose={() => setDetail(null)}>
+          <div className="campus-plan-info">{hint(detail.item)}</div>
+        </Modal>
+      )}
     </div>
   )
 }

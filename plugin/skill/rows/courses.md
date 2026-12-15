@@ -6,12 +6,13 @@
 |---|---|
 | 某天的课、下节课、教室 | `campus_schedule` 的 `read`；只看教务原始周课表时 `zdbk timetable` |
 | 实验课哪天做什么、在哪 | `lab timetable` |
+| 实验报告的分数和出分状态 | `lab grades`，往期加 `--term 学期名`。未出分不代表未交报告 |
 | 考试时间、考场、座位 | `zdbk exams`，可加 `--course 课程名` |
 | 成绩、GPA、学分 | `zdbk grades` |
 | 研究生课的原始课表（研究生，或选了研究生课的本科生） | `yjsy timetable`，可加 `--year 2026-2027 --term 冬`；日程表已经把它和本科课表排在一起，问哪天上什么课还是先用 `campus_schedule` |
 | 本人学院、专业、行政班 | `zdbk student`（研究生查不到） |
 | 培养方案 | `zdbk plan view`，别的专业加 `--major 专业名` |
-| 作业、DDL | `xuezai todos` |
+| 作业、DDL | `xuezai todos`，含已交作业加 `--done` |
 | 某课作业 | `xuezai homework list --course 课程名`；要求和我的提交 `xuezai homework view --course 课程名 --name 作业名`；老师给的附件 `xuezai homework attachments …`；我交的和批改回来的 `xuezai homework download …` |
 | 课件 | 列出 `xuezai material list --course 课程名`；下载 `xuezai material download --course 课程名 --name 文件名`（多个用竖线分隔，一章 `--chapter`，整门课 `--all`） |
 | 提交作业 | `xuezai homework submit --course 课程名 --name 作业名 --file 文件 --confirm`，流程照 [交作业]({{core}}/skills/homework-submit/SKILL.md) |
@@ -20,7 +21,8 @@
 | PTA | `pta homework list`；小题 `pta homework view --set 作业名`；某题 `pta problem view --set 作业名 --problem 7-1` |
 | 选课 | 教学班 `zdbk selection sections --course 课程名`；保存志愿 `zdbk selection select --course 课程名 --teacher 教师 --confirm`；多轮的流程照 [选课]({{core}}/skills/course-selection/SKILL.md) |
 | 实验 | `lab labs --course 课程名`；选 `lab select --course 课程名 --lab 实验名 --week 周次 --confirm`，退加 `--cancel` |
-| 智云录播 | 找课 `zhiyun search courses --keyword 课程名`；老师说没说过某事 `zhiyun search subtitles --course 课程名 --keyword "点名、签到"`；下载 `zhiyun download --course 课程名 --lesson 课次 --kind ppt` |
+| 智云上这几天的课次、时间和教室 | `zhiyun timetable --from 2026-11-02 --to 2026-11-08`，含首尾两天。省略日期查北京时间本周，最多 42 天 |
+| 智云录播 | 找课 `zhiyun search courses --keyword 课程名`，同名可加 `--teacher 教师名`；课次资源 `zhiyun search resources --course 课程名 --lesson 课次`；老师说没说过某事 `zhiyun search subtitles --course 课程名 --keyword "点名、签到"`；下载 `zhiyun download --course 课程名 --lesson 课次 --kind ppt` |
 | 上课实时转写、刚才老师说了什么 | `zhiyun live start`；`zhiyun live text` |
 | 转写本地录音 | `zhiyun trans audio --file 文件` |
 | 学习通课件、视频 | `chaoxing material download --course 课程名 --chapter 章节名`，视频换成 `chaoxing video download`（要小加 `--quality playback`）；问「有哪些」才用 `… list` |

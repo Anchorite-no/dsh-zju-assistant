@@ -1,7 +1,7 @@
 import { command, group, retired, sessionCommands, str, num, bool, type Command, type Option, type Flags } from "../core/command.ts";
 
 import { credentials } from "../profile/profile.ts";
-import { API, openZhiyun, session, type Zhiyun } from "./client.ts";
+import { API, openZhiyun, session, signPlayback, type Zhiyun } from "./client.ts";
 import { findCourses, playbackAssets } from "./courses.ts";
 import { selectQuality } from "./quality.ts";
 import { slides, transcript, searchCaptions } from "./materials.ts";
@@ -18,7 +18,13 @@ export { lessonSelectors } from "./selection.ts";
 
 const fresh: Option = { description: "强制重新认证", type: "boolean" };
 const DAY_MS = 86_400_000;
-const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+function checkedDate(value: string, option: string): string {
+  const stamp = Date.parse(`${value}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(stamp) || new Date(stamp).toISOString().slice(0, 10) !== value) {
+    throw new ConfigError(`--${option} 需要有效日期，格式为 YYYY-MM-DD，例如 2026-11-02`);
+  }
+  return value;
+}
 const shiftDate = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 /** zhiyun timetable 一次最多查几天（一天一个请求）。 */
 const TIMETABLE_DAYS = 42;
@@ -75,9 +81,18 @@ export function createZhiyunCommands(open: typeof openZhiyun = openZhiyun): Reco
     return withClient(f, async c => {
       const selection = await resolveSelection(f, true, c);
       const rows = await selectedLessons(c, selection), items = [];
+      const media = requested.includes("video") || requested.includes("audio");
+      const user = requested.includes("video") ? await c.user() : undefined;
       for (const row of rows) {
-        const available = requested.some(k => k === "video" || k === "audio") ? await playbackAssets(c, row) : row.assets;
-        const resources: Record<string, unknown>[] = available.filter(a => requested.includes(a.kind === "courseware" ? "ppt" : a.kind as "video" | "audio")).map(a => ({ ...a, kind: a.kind === "courseware" ? "ppt" : a.kind }));
+        const available = media ? await playbackAssets(c, row) : row.assets;
+        const resources: Record<string, unknown>[] = [];
+        for (const asset of available) {
+          const kind = asset.kind === "courseware" ? "ppt" : asset.kind;
+          if (kind === "slide" || !requested.includes(kind)) continue;
+          // 查询结果也要能播放。只签发给调用者的副本，下载和续传仍用未签名的资源标识。
+          const url = kind === "video" && user ? signPlayback(asset.url, user) : asset.url;
+          resources.push({ ...asset, kind, url });
+        }
         // 课堂截图一节课几十张，只给张数；要图片用 download --kind slides。
         if (requested.includes("slides")) resources.push({ kind: "slides", count: (await slides(c, row.courseId, row.subId)).length });
         if (requested.includes("audio") && !available.some(a => a.kind === "audio") && selectQuality(available.filter(a => a.kind === "video"), 360)) resources.push({ kind: "audio", source: "下载时从视频里提取" });
@@ -163,22 +178,23 @@ export function createZhiyunCommands(open: typeof openZhiyun = openZhiyun): Reco
   // 本科教务网里没有研究生课，提前修研究生课的本科生和研究生的课都从这里取上课时间和教室。
   const timetable = command(`本人某几天在智云上的课次（本科课、研究生课都在）：日期、起止时间、课程、教室、老师；默认本周一到周日，一次最多 ${TIMETABLE_DAYS} 天`, {
     from: { description: "从哪天起 YYYY-MM-DD，默认本周一" }, to: { description: "到哪天（含这天）YYYY-MM-DD，默认 from 起的第 7 天" },
-  }, f => withClient(f, async c => {
+  }, f => {
     const today = beijingDate(), weekday = new Date(`${today}T00:00:00Z`).getUTCDay() || 7;
-    const from = f.from === undefined ? shiftDate(today, 1 - weekday) : str(f, "from");
-    const to = f.to === undefined ? shiftDate(from, 6) : str(f, "to");
-    if (!isDate(from) || !isDate(to)) throw new ConfigError("日期要写成 2026-11-02 这样");
+    const from = f.from === undefined ? shiftDate(today, 1 - weekday) : checkedDate(str(f, "from"), "from");
+    const to = checkedDate(f.to === undefined ? shiftDate(from, 6) : str(f, "to"), "to");
     if (to < from) throw new ConfigError("--to 不能早于 --from");
     const span = Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS) + 1;
     if (span > TIMETABLE_DAYS) throw new ConfigError(`一次最多查 ${TIMETABLE_DAYS} 天`);
-    const found = new Map<string, Awaited<ReturnType<typeof myCourseDay>>[number]>();
-    for (let i = 0; i < span; i++) for (const lesson of await myCourseDay(c, shiftDate(from, i))) found.set(lesson.subId, lesson);
-    const lessons = [...found.values()].sort((a, b) => a.startsAt - b.startsAt).map(l => ({
-      date: beijingTime(l.startsAt).slice(0, 10), start: beijingTime(l.startsAt).slice(11, 16), end: beijingTime(l.endsAt).slice(11, 16),
-      course: l.title, courseId: l.courseId, room: l.room, teacher: l.teacher,
-    })).filter(l => from <= l.date && l.date <= to);
-    return { from, to, count: lessons.length, lessons };
-  }));
+    return withClient(f, async c => {
+      const found = new Map<string, Awaited<ReturnType<typeof myCourseDay>>[number]>();
+      for (let i = 0; i < span; i++) for (const lesson of await myCourseDay(c, shiftDate(from, i))) found.set(lesson.subId, lesson);
+      const lessons = [...found.values()].sort((a, b) => a.startsAt - b.startsAt).map(l => ({
+        date: beijingTime(l.startsAt).slice(0, 10), start: beijingTime(l.startsAt).slice(11, 16), end: beijingTime(l.endsAt).slice(11, 16),
+        course: l.title, courseId: l.courseId, room: l.room, teacher: l.teacher,
+      })).filter(l => from <= l.date && l.date <= to);
+      return { from, to, count: lessons.length, lessons };
+    });
+  });
   const commands: Record<string, Command> = { search, download, live, timetable, ...localCommands,
     login: command("建立或复用学校认证", { fresh }, f => withClient(f, async c => ({ session: c.store.status() }))),
     status: command("查看本地会话", {}, async () => session(credentials().username).status(), "local"),

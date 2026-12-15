@@ -139,6 +139,16 @@ export interface LabSession {
   sequence: string;
 }
 
+/** 每次实验的报告分；未出分为 null，不代表未提交报告。 */
+export interface LabGrade {
+  course: string;
+  experiment: string;
+  teacher: string;
+  sequence: string;
+  score: number | null;
+  status: "已评分" | "未出分";
+}
+
 export interface LabNotice {
   id: number;
   title: string;
@@ -185,7 +195,7 @@ export function labSessionStatus(username: string) {
 function labCredentials(): { username: string; password: string } {
   const p = readProfile();
   const username = p.lab_username || credentials().username;
-  if (!p.lab_password) throw new ConfigError("缺少实验课平台密码", `在应用「插件」页打开「课程与作业」，填写实验课平台的密码（账号默认同学号 ${username}）`);
+  if (!p.lab_password) throw new ConfigError("缺少实验课平台密码", `在应用「插件」页打开「课程与学习」，填写实验课平台的密码（账号默认同学号 ${username}）`);
   return { username, password: p.lab_password };
 }
 
@@ -322,6 +332,28 @@ export class LabCourse {
     const d = await this.call<{ content?: Selection[] }>("/api/course/lab/students", { termId: id, uid: this.username, page: -1, size: -1 });
     if (!Array.isArray(d?.content)) throw new BadResponse("实验课已选列表缺少 content 数组，不能据此确认选课结果");
     return d.content;
+  }
+
+  /** 与学生端“查看成绩”同源；课表接口的 total_score/final_score 不关联报告评分。 */
+  async myGrades(term?: number | string): Promise<LabGrade[]> {
+    const termId = await this.termId(term);
+    const rows = await this.call<unknown>("/api/teacher/evaluates/studentfull", { termId, uid: this.username });
+    if (!Array.isArray(rows)) throw new BadResponse("实验报告成绩响应不是数组，不能视为没有成绩");
+    return rows.map((row: unknown): LabGrade => {
+      if (!row || typeof row !== "object" || Array.isArray(row)) throw new BadResponse("实验报告成绩记录格式异常");
+      const r = row as Record<string, unknown>;
+      if (typeof r.course_name !== "string" || !r.course_name.trim() || typeof r.lab_name !== "string" || !r.lab_name.trim()
+        || !["string", "number"].includes(typeof r.select_week) || !String(r.select_week).trim() || !Object.hasOwn(r, "score")) {
+        throw new BadResponse("实验报告成绩记录缺少课程、实验、序号或分数字段");
+      }
+      const empty = r.score === null || (typeof r.score === "string" && !r.score.trim());
+      if (!empty && (!["string", "number"].includes(typeof r.score) || !Number.isFinite(Number(r.score)) || Number(r.score) < 0 || Number(r.score) > 100)) {
+        throw new BadResponse("实验报告分数格式异常，不能当作未出分", { experiment: r.lab_name });
+      }
+      const score = empty ? null : Number(r.score);
+      return { course: r.course_name, experiment: r.lab_name, teacher: typeof r.teacher_name === "string" ? r.teacher_name : "",
+        sequence: String(r.select_week), score, status: score === null ? "未出分" : "已评分" };
+    }).sort((a, b) => a.course.localeCompare(b.course, "zh-CN") || a.sequence.localeCompare(b.sequence, "zh-CN", { numeric: true }));
   }
 
   /** 同时读取窗口与服务器毫秒时间戳，供定时执行校准。 */

@@ -4,7 +4,7 @@
  * 装的时候每秒问一次装到哪了；离开这一页再回来，安装照旧在后台走，进度接着显示。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorText, campusApi } from './api.ts'
 import { useStatus } from './campus.ts'
 

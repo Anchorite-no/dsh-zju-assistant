@@ -111,6 +111,7 @@ export class Schedule {
     this.run = run
     this.now = now
     this.running = new Map()
+    this.zdbkQueue = Promise.resolve()
     this.cache = undefined
   }
 
@@ -346,13 +347,19 @@ export class Schedule {
     if (term !== undefined && (source !== 'timetable' || !/^\d{4}-\d{4}\|.$/.test(term) || !TERM_NAMES.includes(term.slice(-1)))) throw new Error('学期要写成 2026-2027|秋 这样')
     const status = this.status()
     if (status.state !== 'ready') return this.snapshot()
-    const key = term ? `timetable:${term}` : source
+    const key = `${status.owner}:${source}:${term ?? ''}`
     let run = this.running.get(key)
     if (!run) {
       const cache = this.load()
       const entry = source === 'exams' ? cache.exams : term ? cache.timetables[term] : cache.current
       if (this.recent(this.mine(entry, status), force)) return this.snapshot()
-      run = (source === 'exams' ? this.fetchExams(status.owner) : this.fetchTimetable(status.owner, term)).finally(() => { this.running.delete(key) })
+      // 每次读取各起一个进程，两个进程同时登录本科教务网会相互挤掉会话。其他系统仍可并行读。
+      run = this.zdbkQueue.then(() => {
+        if (this.status().owner !== status.owner) return
+        return source === 'exams' ? this.fetchExams(status.owner) : this.fetchTimetable(status.owner, term)
+      }).finally(() => { this.running.delete(key) })
+      // 当前调用者仍会收到异常，后续任务可以继续。
+      this.zdbkQueue = run.catch(() => {})
       this.running.set(key, run)
     }
     await run
@@ -384,7 +391,7 @@ export class Schedule {
     if (!SEMESTER_KEY.test(term ?? '')) throw new Error('大学期要写成 2026-2027|秋冬 这样')
     const status = this.graduateStatus()
     if (status.state !== 'ready') return this.snapshot()
-    const key = `graduate:${term}`
+    const key = `${status.owner}:graduate:${term}`
     let run = this.running.get(key)
     if (!run) {
       if (this.recent(this.mine(this.load().graduate[term], status), force)) return this.snapshot()
@@ -407,13 +414,13 @@ export class Schedule {
   }
 
   async fetchExams(owner) {
-    const triedAt = new Date(this.now()).toISOString(), cache = this.load()
+    const triedAt = new Date(this.now()).toISOString()
     let exams
     try { exams = { owner, items: fromExams(await this.run(['zdbk', 'exams'], { system: ZDBK.name, timeoutMs: 120_000 })), fetchedAt: triedAt, triedAt, error: null } } catch (error) {
-      const same = cache.exams?.owner === owner
-      exams = { owner, items: same ? cache.exams.items : [], fetchedAt: same ? cache.exams.fetchedAt : null, triedAt, error: message(error) }
+      const before = this.load().exams, same = before?.owner === owner
+      exams = { owner, items: same ? before.items : [], fetchedAt: same ? before.fetchedAt : null, triedAt, error: message(error) }
     }
-    this.write({ ...cache, exams })
+    this.write({ ...this.load(), exams })
   }
 
   // ── 给助手的 ──────────────────────────────────────────

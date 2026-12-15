@@ -104,6 +104,51 @@ test('another term is read by year and term, and kept under the key that was ask
   await assert.rejects(schedule.refresh({ source: 'timetable', term: '2026|冬' }), /学期要写成/)
 })
 
+async function startExamRead(t) {
+  const world = setup(t), schedule = world.create()
+  world.results['yjsy timetable --year 2026-2027 --term 秋冬'] = graduate([ALGORITHMS])
+  const waiting = Promise.withResolvers(), started = Promise.withResolvers()
+  world.results['zdbk exams'] = waiting.promise
+  const run = schedule.run
+  schedule.run = (args, options) => {
+    if (args[1] === 'exams') started.resolve()
+    return run(args, options)
+  }
+  const exams = schedule.refresh({ source: 'exams' })
+  await started.promise
+  return { world, schedule, waiting, exams }
+}
+
+test('timetable and exams share one undergraduate login at a time, while graduate classes can load independently', async (t) => {
+  const { world, schedule, waiting, exams } = await startExamRead(t)
+  const table = schedule.refresh({ source: 'timetable' })
+  const same = schedule.refresh({ source: 'timetable' })
+  await schedule.refresh({ source: 'graduate', term: '2026-2027|秋冬' })
+  const beforeExam = [...world.calls]
+  waiting.resolve(EXAMS)
+  await Promise.all([exams, table, same])
+  assert.deepEqual(beforeExam, ['zdbk exams', 'yjsy timetable --year 2026-2027 --term 秋冬'])
+  assert.deepEqual(world.calls.filter(line => line.startsWith('zdbk')), ['zdbk exams', 'zdbk timetable'])
+  const saved = world.create().snapshot()
+  assert.equal(saved.current, '2026-2027|秋')
+  assert.ok(saved.events.some(e => e.kind === 'exam'))
+  assert.ok(saved.events.some(e => e.from === 'yjsy'))
+})
+
+test('a late exam error preserves a simultaneous graduate refresh and does not run queued requests for a changed account', async (t) => {
+  const { world, schedule, waiting, exams } = await startExamRead(t)
+  const table = schedule.refresh({ source: 'timetable' })
+  await schedule.refresh({ source: 'graduate', term: '2026-2027|秋冬' })
+  const original = world.accounts.zju_username
+  world.accounts.zju_username = '3240100002'
+  waiting.reject(new Error('教务网暂不可用'))
+  await Promise.all([exams, table])
+  assert.deepEqual(world.calls, ['zdbk exams', 'yjsy timetable --year 2026-2027 --term 秋冬'])
+  assert.equal(schedule.snapshot().events.length, 0)
+  world.accounts.zju_username = original
+  assert.ok(world.create().snapshot().events.some(e => e.from === 'yjsy'))
+})
+
 test('a failed read keeps the last good one and says why; a term never read is listed as failed', async (t) => {
   const world = setup(t)
   const schedule = world.create()

@@ -423,6 +423,14 @@ zju lab timetable [--term VALUE] 我的实验课表：每次实验的日期、�
 
 `--term`：文本/路径。
 
+### lab grades
+
+```text
+zju lab grades [--term VALUE] 每次实验的报告成绩：实验名、序号、教师、分数与是否出分，默认当前学期
+```
+
+`--term`：文本/路径。
+
 ### lab courses
 
 ```text

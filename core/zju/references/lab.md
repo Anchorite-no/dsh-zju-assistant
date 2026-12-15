@@ -5,6 +5,7 @@
 ```text
 lab
 ├─ timetable                 我的实验课表：哪天做什么实验、在哪个实验室
+├─ grades                    每次实验报告的分数与出分状态
 ├─ courses                   我的实验课和选课开放时间
 ├─ labs --course             一门课的全部实验与还能选的周次
 ├─ selected                  我已选的实验
@@ -15,6 +16,7 @@ lab
 
 | 用户目标 | 命令 | 结果 |
 |---|---|---|
+| 每次实验报告多少分、哪些没出分 | `grades`，往期加 `--term 学期名` | 按课程和实验序号排列，包含实验名、教师、分数与出分状态。零分计入已评分，未出分不能推断为没交报告 |
 | 实验课哪天做什么、在哪 | `timetable` | 按日期列出实验名、实验室、开始时间、教师，附 currentTime |
 | 实验什么时候开选、能选几个 | `courses` | 每门实验课的星期、上午或下午、可选个数上限 limit、已选个数、selectionOpens / selectionCloses |
 | 还有哪些实验能选 | `labs --course 大学物理实验` | 每个实验的教师、实验室、容量、已选人数；availableWeeks 已排除本人已选、周次冲突和满员，选不了的在 unavailableReason 写原因；message 是总体结论 |
@@ -24,7 +26,7 @@ lab
 
 课程、实验都写名称，不需要任何编号；查往期加 `--term 2025-2026春夏`。时间都是北京时间。
 
-- 账号：平台本地账号，默认同学号（`lab_username` 不填回退 `zju_username`）；密码在应用「插件」页的「课程与作业」里填。
+- 账号：平台本地账号，默认同学号（`lab_username` 不填回退 `zju_username`）；密码在应用「插件」页的「课程与学习」里填。
 - **week 是实验序号，不是校历周**：平台把绪论课之后的每次实验依次编号，两周的实验写成 `5,6`。选课时取 `labs` 结果里 availableWeeks 的 week 原样填写；实际日期看 `timetable` 或 `selected` 的 dates。
 - limit 是这门课一共要选的实验个数（如 14）；`required: true` 的是必做实验。
 

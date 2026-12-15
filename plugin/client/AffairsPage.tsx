@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import {
   Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconDownloadOutlineRegular, IconFolderOpenOutlineRegular, IconNewChatOutlineRegular,
   IconRefreshOutlineRegular, MarkdownText, Tag, Toast,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { clearUnread, notifyPermission, openRow, useRow } from './campus.ts'
 import { errorText, campusApi } from './api.ts'
 import { Alert, Choice, Crumb } from './controls.tsx'

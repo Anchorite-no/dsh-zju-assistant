@@ -4,6 +4,9 @@
  */
 import { useSyncExternalStore } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { BUNDLE, ROWS } from '../rows.mjs'
 import { campusApi } from './api.ts'
 
@@ -43,20 +46,21 @@ export const rowTitle = (idOrKey: string) => ROWS.find(row => row.id === idOrKey
  * ctx.get 拿不到没在 inject 里声明的服务，所以不能用的时候再去取。
  */
 const OPTIONAL = ['pluginNavigation', 'uiWorkspace', 'layout'] as const
-const services = new Map<string, unknown>()
-const get = <T>(name: (typeof OPTIONAL)[number]) => services.get(name) as T | undefined
+type ServiceName = (typeof OPTIONAL)[number]
+const services = new Map<ServiceName, Context[ServiceName]>()
+const get = <K extends ServiceName>(name: K) => services.get(name) as Context[K] | undefined
 
 /**
  * 去插件页「ZJU All-in-One Assistant」：页面上「去打开」「去填写」都走这里。官方插件页只能打开组合包的页面，到不了某一行的配置，
  * 用户在那一页上点那一行。row 是要用户去看的那一行的 id，现在只用来将来跳得更准。
  */
 export function openRow(_row?: string): void {
-  get<{ openBundle: (name: string) => void }>('pluginNavigation')?.openBundle(BUNDLE)
+  get('pluginNavigation')?.openBundle(BUNDLE)
 }
 
 /** 去插件页的列表（要用户装别的插件时）。 */
 export function openPlugins(): void {
-  get<{ openList: () => void }>('pluginNavigation')?.openList()
+  get('pluginNavigation')?.openList()
 }
 
 /** 只在校网里能上的网站：学校的，加上 CC98（和 host/campus-page.mjs 的 isIntranetHost 一样）。 */
@@ -89,7 +93,7 @@ export const linkProps = (url: string) => ({
  * 新对话开在用户现在（或最近）用的那个工作区里。
  */
 export async function handToAssistant(text: string): Promise<void> {
-  const ui = get<{ startSession: (workspaceId?: string, options?: object) => void }>('uiWorkspace')
+  const ui = get('uiWorkspace')
   if (!ui) throw new Error('对话还没准备好，稍等一下再试。')
   ui.startSession(undefined, { prompt: text, whenDraftExists: 'replace' })
 }
@@ -98,9 +102,7 @@ export async function handToAssistant(text: string): Promise<void> {
  * 弹系统的选择文件夹窗口，和 dsh 给工作区选文件夹用的是同一个：桌面版由它的窗口弹，网页版由 dsh 在这台电脑上弹。取消时给 null。
  */
 export async function pickFolder(): Promise<string | null> {
-  const desktop = (globalThis as { __DSH_DIRECTORY_PICKER__?: { pick: () => Promise<string | null> } }).__DSH_DIRECTORY_PICKER__
-  if (desktop) return desktop.pick()
-  const ui = get<{ pickDirectory: () => Promise<string | null> }>('uiWorkspace')
+  const ui = get('uiWorkspace')
   if (!ui) throw new Error('dsh 还没准备好，稍等一下再试。')
   return ui.pickDirectory()
 }
@@ -119,10 +121,10 @@ export const notifyPermission = () => typeof Notification === 'undefined' ? 'den
 /** 打开一条提醒说的地方：一个对话，或者侧栏上的一页（affairs 后面可以跟 :personal、:campus）。 */
 export function openAlert(alert: Pick<Alert, 'sessionId' | 'panel'>, showTab: (tab: 'campus' | 'personal') => void): void {
   try {
-    if (alert.sessionId) { get<{ openSession: (id: string) => void }>('uiWorkspace')?.openSession(alert.sessionId); return }
+    if (alert.sessionId) { get('uiWorkspace')?.openSession(alert.sessionId as SessionId); return }
     const [panel, tab] = (alert.panel ?? 'affairs').split(':')
     if (panel === 'affairs' && (tab === 'personal' || tab === 'campus')) showTab(tab)
-    get<{ selectPanel: (id: string) => void }>('layout')?.selectPanel(PANELS.affairs)
+    get('layout')?.selectPanel(PANELS.affairs as MainPanelId)
   } catch { /* 对话可能已经删了，留在原来的页面 */ }
 }
 
@@ -132,7 +134,7 @@ async function pollAlerts(showTab: (tab: 'campus' | 'personal') => void, first: 
   try { result = await campusApi('alerts-read', { after: latest }) } catch { return }
   latest = Math.max(latest, result.latest)
   if (first || !result.alerts.length) return
-  const onAffairs = get<{ panelInfo: { getSnapshot: () => { activePanelId?: string | null } } }>('layout')?.panelInfo.getSnapshot().activePanelId === PANELS.affairs
+  const onAffairs = get('layout')?.panelInfo.getSnapshot().activePanelId === PANELS.affairs
   if (!onAffairs || document.hidden) setUnread(unread + result.alerts.length)
   if (notifyPermission() !== 'granted' || (onAffairs && !document.hidden)) return
   for (const alert of result.alerts) {
@@ -147,7 +149,7 @@ async function pollAlerts(showTab: (tab: 'campus' | 'personal') => void, first: 
 export function watchServices(ctx: Context): void {
   for (const name of OPTIONAL) {
     ctx.inject([name], (inner) => {
-      services.set(name, (inner as unknown as Record<string, unknown>)[name])
+      services.set(name, inner[name])
       return () => { services.delete(name) }
     })
   }

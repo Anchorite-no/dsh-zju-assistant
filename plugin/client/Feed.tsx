@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconListPenOutlineRegular, IconLoadingOutlineRegular,
   IconPlusOutlineRegular, IconSparkleRegular, Menu, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorText, campusApi } from './api.ts'
 import { Flow } from './Flow.tsx'
 import { NoticeDetail } from './NoticeContent.tsx'

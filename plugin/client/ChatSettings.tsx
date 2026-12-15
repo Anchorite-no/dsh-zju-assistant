@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { campusApi, errorText } from './api.ts'
 import { pickFolder } from './campus.ts'
 import { Alert, Field, Select } from './controls.tsx'

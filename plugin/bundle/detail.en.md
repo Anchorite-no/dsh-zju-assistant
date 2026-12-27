@@ -1,6 +1,6 @@
 > A student's personal project. It is not an official Zhejiang University product and has no ties to the operators of the university's systems.
 
-Version 0.2.0 supports DSH 0.3 starting with 0.3.0-rc.2. It adds three sidebar pages (timetable, campus affairs, learning) and a Profile page in Settings. You can turn each row on or off independently. Click a row's name to configure it.
+Version 0.2.1 supports DSH 0.4 starting with 0.4.0-rc.1. It adds three sidebar pages (timetable, campus affairs, learning) and a Profile page in Settings. You can turn each row on or off independently. Click a row's name to configure it.
 
 To get started:
 

@@ -10,7 +10,7 @@
 
 | 形态 | 给谁用 | 状态 |
 |---|---|---|
-| DeepSeek Harness 插件（`dsh-zju-assistant`） | 装了 DeepSeek Harness 的同学，有界面 | [npm 包](https://www.npmjs.com/package/dsh-zju-assistant) 0.2.0 适配 DSH 0.3 系列，从 0.3.0-rc.2 起。在插件页填包名就能装 |
+| DeepSeek Harness 插件（`dsh-zju-assistant`） | 装了 DeepSeek Harness 的同学，有界面 | [npm 包](https://www.npmjs.com/package/dsh-zju-assistant) 0.2.1 适配 DSH 0.4 系列，从 0.4.0-rc.1 起。在插件页填包名就能装 |
 | [ZJU Skill](https://github.com/Anchorite-no/zju-skill-public) | 用 Codex、Claude Code 这类命令行助手的同学 | 照常维护，另一个仓库 |
 
 插件和 Skill 底下是同一套校园命令，区别在有没有界面。
@@ -66,7 +66,7 @@
 
 ### 安装
 
-1. 到 [DeepSeek Harness 官网](https://www.deepseek.com/harness/) 下载安装官方桌面版。插件 0.2.0 需要 DSH 0.3.0-rc.2 或同一 0.3 系列的更新版本。仍在用 DSH 0.2.1-rc.3 至 0.2.2-rc.5 的同学可以保留插件 0.1.9。网页版可用 `npx @deepseek-ai/dsh@0.3.0-rc.2 web` 启动，需 Node.js 24.22.3 及以上的 24.x 或 26.13.1 及以上。
+1. 到 [DeepSeek Harness 官网](https://www.deepseek.com/harness/) 下载安装官方桌面版。插件 0.2.1 需要 DSH 0.4.0-rc.1 或同一 0.4 系列的更新版本。仍在用 DSH 0.3 系列（0.3.0-rc.2 起）的同学可以保留插件 0.2.0；仍在用 DSH 0.2.1-rc.3 至 0.2.2-rc.5 的同学可以保留插件 0.1.9。网页版可用 `npx @deepseek-ai/dsh@0.4.0-rc.1 web` 启动，需 Node.js 24.22.3 及以上的 24.x 或 26.13.1 及以上。
 2. 打开侧栏「插件」，点「添加插件」，填 `dsh-zju-assistant`，装好后点「立即启用」。
 3. 在插件页「ZJU All-in-One Assistant」的「校园账号」里填统一身份认证的学号和密码、WebVPN 的校园网账号；PTA、实验课、学习通、校园卡查询密码、CC98 在各自子插件的配置里填。
 4. 模型在 dsh 的设置里配，登录 DeepSeek 账号或者填 API Key。

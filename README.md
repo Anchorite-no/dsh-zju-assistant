@@ -10,7 +10,7 @@
 
 | 形态 | 给谁用 | 状态 |
 |---|---|---|
-| DeepSeek Harness 插件（`dsh-zju-assistant`） | 装了 DeepSeek Harness 的同学，有界面 | [npm 包](https://www.npmjs.com/package/dsh-zju-assistant) 0.2.0 适配 DSH 0.3 系列，从 0.3.0-rc.2 起。在插件页填包名就能装 |
+| DeepSeek Harness 插件（`dsh-zju-assistant`） | 装了 DeepSeek Harness 的同学，有界面 | 插件 0.3.0 适配 DSH 0.4 系列，从 0.4.0-rc.1 起。可用版本见 [npm](https://www.npmjs.com/package/dsh-zju-assistant) |
 | [ZJU Skill](https://github.com/Anchorite-no/zju-skill-public) | 用 Codex、Claude Code 这类命令行助手的同学 | 照常维护，另一个仓库 |
 
 插件和 Skill 底下是同一套校园命令，区别在有没有界面。
@@ -66,8 +66,14 @@
 
 ### 安装
 
-1. 到 [DeepSeek Harness 官网](https://www.deepseek.com/harness/) 下载安装官方桌面版。插件 0.2.0 需要 DSH 0.3.0-rc.2 或同一 0.3 系列的更新版本。仍在用 DSH 0.2.1-rc.3 至 0.2.2-rc.5 的同学可以保留插件 0.1.9。网页版可用 `npx @deepseek-ai/dsh@0.3.0-rc.2 web` 启动，需 Node.js 24.22.3 及以上的 24.x 或 26.13.1 及以上。
-2. 打开侧栏「插件」，点「添加插件」，填 `dsh-zju-assistant`，装好后点「立即启用」。
+| DeepSeek Harness 版本 | 对应插件版本 |
+|---|---|
+| 0.4 系列，从 0.4.0-rc.1 起 | 0.3.0 |
+| 0.3 系列，从 0.3.0-rc.2 起 | 0.2.0 |
+| 0.2.1-rc.3 至 0.2.2-rc.5 | 0.1.9 |
+
+1. 到 [DeepSeek Harness 官网](https://www.deepseek.com/harness/) 下载安装官方桌面版。网页版可用 `npx @deepseek-ai/dsh@0.4.0-rc.1 web` 启动，需 Node.js 24.22.3 及以上的 24.x 或 26.13.1 及以上。
+2. 打开侧栏「插件」，点「添加插件」，填 `dsh-zju-assistant`，确认版本与上表匹配，装好后点「立即启用」。如果 npm 上还没有对应版本，可先[从源码运行](#从源码运行)。
 3. 在插件页「ZJU All-in-One Assistant」的「校园账号」里填统一身份认证的学号和密码、WebVPN 的校园网账号；PTA、实验课、学习通、校园卡查询密码、CC98 在各自子插件的配置里填。
 4. 模型在 dsh 的设置里配，登录 DeepSeek 账号或者填 API Key。
 5. 扫码登录微信读书、过微信读书和 PTA 的验证码，插件会用你电脑上的默认浏览器单独开一个窗口来做，用的是插件自己的一份浏览器资料，不碰你平时的登录和记录；默认浏览器不是 Chrome、Edge 这类 Chromium 内核的（比如 Firefox、Safari）时，改用电脑上装着的 Chrome 或 Edge。PTA 滑块在本地识别并自动拖动，不需要模型；微信读书验证码由你在 dsh 里选的视觉模型自动作答。识别失败或遇到不支持的题型时，停在窗口里等你自己做完。不用另装别的插件。
